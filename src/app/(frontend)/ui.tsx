@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type TouchEvent as ReactTouchEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type TouchEvent as ReactTouchEvent } from 'react'
 import Image from 'next/image'
 import type { Media, Memory, Person, RecordID } from './circle-types'
 
@@ -45,6 +45,57 @@ export function Icon({ name, className = '' }: { name: IconName; className?: str
 export function Photo({ media, className = '', eager = false, sizes = '(max-width: 800px) 90vw, 40vw' }: { media?: Media; className?: string; eager?: boolean; sizes?: string }) {
   const [failed, setFailed] = useState(false)
   return <div className={`relative overflow-hidden bg-[#eee8df] ${className}`}>{media?.url && !failed ? <Image src={media.url} alt={media.alt || 'A shared memory'} fill loading={eager ? 'eager' : 'lazy'} sizes={sizes} className="object-cover" onError={() => setFailed(true)} /> : <div className="flex h-full items-center justify-center text-[#846c5c]"><Icon name="photo" className="h-9 w-9" /></div>}</div>
+}
+/** `0:14`, `12:05`, or `1:02:03` for long clips. */
+function formatDuration(total: number) {
+  const s = Math.max(0, Math.round(total)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(s % 60).padStart(2, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
+}
+/**
+ * Cover for a video memory: the stored thumbnail/poster if there is one, otherwise the browser's own first frame
+ * (`#t=0.1`, metadata only). Shows a skeleton while loading, a frosted play button, a duration pill, and plays a muted
+ * looping preview while a mouse hovers it (touch and keyboard users never trigger it).
+ */
+export function VideoThumb({ media, className = '', compact = false }: { media?: Media; className?: string; compact?: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  const [ready, setReady] = useState(false), [failed, setFailed] = useState(false), [coverFailed, setCoverFailed] = useState(false)
+  const [duration, setDuration] = useState<number | null>(null), [playing, setPlaying] = useState(false)
+  const cover = !coverFailed ? media?.thumbnailUrl || media?.poster : undefined
+  const url = media?.url
+  // A cached video can finish loading before React attaches its handlers.
+  useEffect(() => {
+    const v = ref.current
+    if (!v) return
+    if (v.readyState >= 1 && Number.isFinite(v.duration)) setDuration(v.duration)
+    if (v.readyState >= 2) setReady(true)
+  }, [url])
+  function enter(e: ReactPointerEvent) {
+    const v = ref.current
+    if (e.pointerType !== 'mouse' || !v || failed) return
+    v.muted = true
+    v.play().then(() => setPlaying(true)).catch(() => {})
+  }
+  function leave() {
+    const v = ref.current
+    if (!v) return
+    v.pause()
+    try { v.currentTime = 0.1 } catch { /* metadata not loaded yet */ }
+    setPlaying(false)
+  }
+  const pad = compact ? 'bottom-1 right-1 px-1 text-[9px]' : 'bottom-2 right-2 px-2 py-0.5 text-xs'
+  return <div className={`relative overflow-hidden bg-[#e9ede3] ${className}`} onPointerEnter={enter} onPointerLeave={leave}>
+    {url && !failed && <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {cover && <img src={cover} alt="" loading="lazy" draggable={false} onError={() => setCoverFailed(true)} className="absolute inset-0 h-full w-full object-cover" />}
+      <video ref={ref} src={`${url}#t=0.1`} preload="metadata" muted loop playsInline aria-hidden="true" tabIndex={-1}
+        onLoadedMetadata={e => { const d = e.currentTarget.duration; if (Number.isFinite(d)) setDuration(d) }}
+        onLoadedData={() => setReady(true)} onError={() => setFailed(true)}
+        className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ${cover && !playing ? 'opacity-0' : ready ? 'opacity-100' : 'opacity-0'}`} />
+      {!ready && !cover && <div aria-hidden="true" className="absolute inset-0 animate-pulse bg-gradient-to-br from-[#e1e7d9] via-[#eef1e9] to-[#e1e7d9]" />}
+    </>}
+    <span aria-hidden="true" className={`absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition-opacity duration-200 ${compact ? 'h-7 w-7' : 'h-12 w-12'} ${playing ? 'opacity-0' : 'opacity-100'}`}><Icon name="play" className={compact ? 'h-3.5 w-3.5' : 'h-5 w-5'} /></span>
+    {duration !== null && !failed && <span className={`absolute rounded-full bg-black/55 font-medium tabular-nums text-white backdrop-blur-sm ${pad}`}>{formatDuration(duration)}</span>}
+  </div>
 }
 export function Avatar({ person, small = false, tiny = false }: { person?: Person | null; small?: boolean; tiny?: boolean }) {
   return <div className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#f4ddd0] font-semibold text-[#805240] ${tiny ? 'h-6 w-6 text-[10px]' : small ? 'h-8 w-8 text-xs' : 'h-10 w-10 text-sm'}`}>{person?.avatar?.url ? <Photo media={person.avatar} className="h-full w-full" /> : (person?.name || 'Your circle').split(' ').map(n => n[0]).slice(0, 2).join('')}</div>

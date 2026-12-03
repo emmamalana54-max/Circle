@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type TouchEvent as ReactTouchEvent } from 'react'
 import PasswordInput from './password-input'
-import { Avatar, Icon, Lightbox, Modal, Photo, button, input, type IconName } from './ui'
+import { Avatar, Icon, Lightbox, Modal, Photo, VideoThumb, button, input, type IconName } from './ui'
 import type { Media, Memory, Person } from './circle-types'
 import { useChat } from './_chat/use-chat'
 import { needsDirectUpload, uploadDirect } from '@/lib/upload-client'
@@ -623,7 +623,7 @@ export default function Circle() {
     const when = new Date(memory.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
     const open = (e: ReactMouseEvent) => { if (selecting) pickMemory(id, e.shiftKey); else setLightbox({ source, id }) }
     const check = <button type="button" aria-pressed={on} aria-label={`${on ? 'Deselect' : 'Select'} ${label}`} onClick={e => { e.stopPropagation(); pickMemory(id, e.shiftKey) }} className={`absolute left-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 transition focus-visible:opacity-100 ${on ? 'border-[#d9715c] bg-[#d9715c] text-white' : 'border-white bg-black/30 text-white'} ${selecting || on ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}><Icon name="check" className={`h-4 w-4 ${on ? '' : 'opacity-0'}`} /></button>
-    const media = (cls: string, sizes: string) => video ? <div className={`flex items-center justify-center bg-[#e9ede3] text-sm ${cls}`}>{size === 'large' ? 'Play video →' : <Icon name="play" className="h-6 w-6 text-[#5d6b52]" />}</div> : <Photo media={memory.file} sizes={sizes} className={cls} />
+    const media = (cls: string, sizes: string) => video ? <VideoThumb media={memory.file} className={cls} compact={size === 'small'} /> : <Photo media={memory.file} sizes={sizes} className={cls} />
     const ring = on ? 'ring-4 ring-inset ring-[#d9715c]' : ''
     if (size === 'small') {
       return <div key={id} className="group relative aspect-square overflow-hidden rounded-lg bg-[#eee8df]"><button type="button" title={`${memory.author?.name || 'Circle'} · ${when}`} aria-label={`${selecting ? (on ? 'Deselect' : 'Select') : 'Open'} ${label}`} className={`absolute inset-0 block h-full w-full ${selecting ? 'cursor-pointer' : 'cursor-zoom-in'}`} onClick={open}>{media('h-full w-full', '(max-width: 640px) 25vw, 15vw')}</button>{on && <span aria-hidden="true" className={`pointer-events-none absolute inset-0 ${ring}`} />}{check}</div>
