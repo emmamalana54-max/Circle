@@ -5,6 +5,10 @@ import PasswordInput from './password-input'
 import { Avatar, Icon, Lightbox, Modal, Photo, VideoThumb, button, input, type IconName } from './ui'
 import type { Media, Memory, Person } from './circle-types'
 import { useChat } from './_chat/use-chat'
+import { NotificationPanel, type PanelRow } from './_notifications/notification-panel'
+import { useBrowserNotifications, useEventNotifications, type NotifyItem } from './_notifications/use-notifications'
+import { navigateToTarget, notify, setNotificationNavigator } from '@/lib/browser-notifications'
+import { messageSnippet } from '@/lib/chat-shared'
 import { needsDirectUpload, uploadDirect } from '@/lib/upload-client'
 import { GroupChat } from './_chat/group-chat'
 import { ChatPreview } from './_chat/chat-preview'
@@ -54,6 +58,9 @@ function birthdayKey(birthday: string, year: number) {
 function birthdayItem(person: Person, date: string): CalItem {
   return { key: `birthday-${person.id}-${date}`, kind: 'birthday', date, title: `${person.name}’s birthday`, category: 'Birthday', notes: `Let’s make ${person.name.split(' ')[0]}’s day a special one.`, person, status: 'approved' }
 }
+/** Local epoch ms for a calendar day (YYYY-MM-DD) and an optional HH:MM. Items without a time count as starting at 9:00. */
+const localMs = (key: string, time = '09:00') => { const [y, m, d] = key.split('-').map(Number); const [hh, mm] = time.split(':').map(Number); return new Date(y, m - 1, d, hh, mm).getTime() }
+const nextDayMs = (key: string) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d + 1).getTime() }
 const compareItems = (a: CalItem, b: CalItem) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '') || a.title.localeCompare(b.title)
 
 /** Grid classes per gallery icon size. Module scope so it's initialized before any render calls Grid(). */
@@ -145,14 +152,29 @@ export default function Circle() {
     return () => { cancelled = true }
   }, [modal, openAlbumId])
   // Live group chat (messages, reactions, polls, presence) shared by the home preview, the nav badge and the full view.
+  const bn = useBrowserNotifications(data.user ? String(data.user.id) : null)
+  const [bellOpen, setBellOpen] = useState(false)
   const chat = useChat(data.user, {
     active: view === 'Group chat',
     onMention: message => {
-      if (view === 'Group chat' && document.visibilityState === 'visible') return
       const who = data.members.find(p => String(p.id) === message.authorId)?.name ?? 'A friend'
+      const viewingChat = view === 'Group chat' && document.visibilityState === 'visible'
+      // Native alert only when the tab is hidden/unfocused or the person is on another view. (notify() is a no-op without permission.)
+      if (data.user && (!viewingChat || !document.hasFocus())) {
+        const text = messageSnippet(message)
+        notify({ userId: String(data.user.id), tag: `circle-chat-${message.id}`, target: 'chat', title: message.everyone ? `${who} mentioned everyone` : `${who} mentioned you`, body: text.length > 140 ? `${text.slice(0, 139)}…` : text })
+      }
+      if (viewingChat) return
       setNotice(message.everyone ? `${who} mentioned everyone in the group chat.` : `${who} mentioned you in the group chat.`)
     },
   })
+  // Clicking a native notification focuses the window and switches view (the same views as #calendar / #group-chat).
+  const goToRef = useRef(goTo)
+  useEffect(() => { goToRef.current = goTo })
+  useEffect(() => {
+    setNotificationNavigator(target => goToRef.current(target === 'chat' ? 'Group chat' : 'Calendar'))
+    return () => setNotificationNavigator(null)
+  }, [])
   // Keep the address bar in step with the view, so the browser Back button returns from the chat to where you were.
   useEffect(() => {
     const want = VIEW_SLUG[view] ? `#${VIEW_SLUG[view]}` : ''
@@ -188,6 +210,27 @@ export default function Circle() {
     return () => { document.body.style.overflow = overflow; document.removeEventListener('keydown', key); wide.removeEventListener('change', onWide); opener?.focus() }
   }, [menuOpen])
   function goTo(name: string) { setView(name); setMenuOpen(false); setOpenAlbumId(null); setOpenUploaderId(null); if (name !== 'Memories' && (tab === 'Albums' || tab === 'By Uploader')) setTab('All') }
+  /** What the bell did before browser notifications: jump to unread chat / pending approvals, or say you're caught up. */
+  function bellSummary() {
+    if (chat.mentionCount > 0) { setNotice(`You were mentioned ${chat.mentionCount === 1 ? 'once' : `${chat.mentionCount} times`} in the group chat.`); setView('Group chat') }
+    else if (chat.unreadCount > 0) { setNotice(`${chat.unreadCount} new ${chat.unreadCount === 1 ? 'message' : 'messages'} in the group chat.`); setView('Group chat') }
+    else if (isAdmin && pendingQueue.length) { setNotice(`${pendingQueue.length} ${pendingQueue.length === 1 ? 'event is' : 'events are'} waiting for your approval.`); setView('Calendar') }
+    else setNotice(data.user ? 'You’re all caught up. New memories, events and birthdays will appear here.' : 'Join Circle to keep up with your friends.')
+  }
+  /** Bell click: the one place (besides Settings) that asks for notification permission, and only because the person clicked. */
+  function onBell() {
+    if (!data.user) { bellSummary(); return }
+    if (bn.supported && bn.permission === 'default') {
+      void bn.request().then(result => {
+        if (result === 'granted') setNotice('Browser notifications are on. We’ll remind you before events and when you’re @mentioned.')
+        else if (result === 'denied') setNotice('Notifications are blocked. You can allow them from your browser’s site settings.')
+      })
+      return
+    }
+    if (bn.enabled) { setBellOpen(open => !open); return }
+    if (bn.permission === 'denied') setNotice('Browser notifications are blocked for this site. Allow them in your browser’s site settings to get reminders.')
+    else bellSummary()
+  }
   async function signOut() { const out = new FormData(); out.set('action', 'logout'); await fetch('/auth-api', { method: 'POST', body: out }); window.location.assign('/login') }
   async function albumRequest(kind: string, fields: Record<string, string>, ids: string[] = []) {
     const send = (k: string, f: Record<string, string>, part: string[]) => {
@@ -366,6 +409,22 @@ export default function Circle() {
     ...eventItems.filter(i => i.status === 'approved' && i.date >= today && i.date <= horizon),
   ].sort(compareItems)
   const pendingQueue = isAdmin ? data.events.filter(e => e.status === 'pending').sort((a, b) => a.createdAt.localeCompare(b.createdAt)) : []
+  // Calendar alerts: approved events (never pending/declined) and birthdays, for yesterday/today/tomorrow so late-night and overnight cases work.
+  const notifyItems: NotifyItem[] = (() => {
+    const now = Date.now()
+    const days = [-1, 0, 1].map(n => toKey(new Date(now + n * 86400000)))
+    const out: NotifyItem[] = []
+    for (const key of days) {
+      for (const p of data.members) if (birthdayKey(p.birthday, Number(key.slice(0, 4))) === key) out.push({ key: `birthday-${p.id}-${key}`, title: `${p.name}’s birthday`, body: `Let’s make ${p.name.split(' ')[0]}’s day a special one.`, startsAt: localMs(key), endsAt: nextDayMs(key) })
+    }
+    for (const e of data.events) {
+      if (e.status !== 'approved' || !days.includes(e.date)) continue
+      const startsAt = localMs(e.date, e.time)
+      out.push({ key: `event-${e.id}`, title: e.title, body: [e.time ? fmtTime(e.time) : 'All day', e.notes].filter(Boolean).join(' · '), startsAt, endsAt: e.time ? startsAt + 60 * 60000 : nextDayMs(e.date) })
+    }
+    return out
+  })()
+  useEventNotifications(data.user ? String(data.user.id) : null, notifyItems, bn.enabled)
   const mySubmissions = data.events.filter(e => e.authorId === myId && e.status !== 'approved').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   function openEventModal(date?: string) {
     if (!data.user) { goLogin(); return }
@@ -419,6 +478,11 @@ export default function Circle() {
       close(); setNotice('Your memories are now in the circle.'); await refresh()
     } catch (e) { setNotice((e as Error).message) } finally { setBusy(false) }
   }
+  const bellRows: PanelRow[] = [
+    ...(chat.mentionCount > 0 ? [{ id: 'mentions', tone: 'mention' as const, text: `You were mentioned ${chat.mentionCount === 1 ? 'once' : `${chat.mentionCount} times`} in the group chat`, onClick: () => { setBellOpen(false); goTo('Group chat') } }] : []),
+    ...(chat.unreadCount > chat.mentionCount ? [{ id: 'unread', text: `${chat.unreadCount} unread ${chat.unreadCount === 1 ? 'message' : 'messages'} in the group chat`, onClick: () => { setBellOpen(false); goTo('Group chat') } }] : []),
+    ...(isAdmin && pendingQueue.length ? [{ id: 'pending', text: `${pendingQueue.length} ${pendingQueue.length === 1 ? 'event is' : 'events are'} waiting for your approval`, onClick: () => { setBellOpen(false); goTo('Calendar') } }] : []),
+  ]
   return <div className="min-h-screen overflow-x-hidden bg-[#f8f9f6] font-sans text-[#30362f]">
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[218px] flex-col border-r border-[#e7e9e2] bg-[#fcfcf9] px-5 py-8 lg:flex">
       <a href="/" aria-label="Circle home" className="mb-12 flex items-center gap-2.5 px-3"><span className="h-8 w-8 rounded-full border-[7px] border-[#e9826b]" /><span className="font-heading text-[30px] font-extrabold tracking-[-1.5px]">circle<span className="text-[#d56852]">.</span></span></a>
@@ -428,7 +492,7 @@ export default function Circle() {
     </aside>
     <div className="lg:ml-[218px]">
       <header className="sticky top-0 z-20 flex min-h-[91px] items-center justify-between gap-4 border-b border-[#e7e9e2] bg-[#fcfcf9] px-5 md:px-9 lg:static">
-        <div className="flex min-w-0 items-center gap-3"><button ref={menuBtn} type="button" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="mobile-nav" onClick={() => setMenuOpen(true)} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#e4e7de] bg-white lg:hidden"><Icon name="menu" /></button><div className="min-w-0"><p className="text-sm text-[#6b7465]">A little closer, every day.</p><p className="mt-1 font-heading text-base font-bold">{view === 'Home' ? 'Our happy place' : view}</p></div></div><div className="flex items-center gap-3 md:gap-5"><div className="hidden items-center gap-2 rounded-full border border-[#e4e7de] bg-white px-4 md:flex"><Icon name="search" className="h-4 w-4 text-[#6a7363]" /><input aria-label="Search memories" value={query} onChange={e => { setQuery(e.target.value); if (view !== 'Home') setView('Memories') }} className="min-h-10 w-40 bg-transparent text-sm outline-none" placeholder="Find a memory..." /></div><button className="relative flex h-11 w-11 items-center justify-center rounded-full border border-[#e4e7de]" aria-label="Notifications" onClick={() => { if (chat.mentionCount > 0) { setNotice(`You were mentioned ${chat.mentionCount === 1 ? 'once' : `${chat.mentionCount} times`} in the group chat.`); setView('Group chat') } else if (chat.unreadCount > 0) { setNotice(`${chat.unreadCount} new ${chat.unreadCount === 1 ? 'message' : 'messages'} in the group chat.`); setView('Group chat') } else if (isAdmin && pendingQueue.length) { setNotice(`${pendingQueue.length} ${pendingQueue.length === 1 ? 'event is' : 'events are'} waiting for your approval.`); setView('Calendar') } else setNotice(data.user ? 'You’re all caught up. New memories, events and birthdays will appear here.' : 'Join Circle to keep up with your friends.') }}><Icon name="bell" />{(chat.mentionCount > 0 || chat.unreadCount > 0) && <span aria-hidden="true" className={`absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full border-2 border-white ${chat.mentionCount ? 'bg-[#e0a21c]' : 'bg-[#d9715c]'}`} />}</button><button onClick={() => setModal('settings')} aria-label="Your account"><Avatar person={data.user} /></button></div>
+        <div className="flex min-w-0 items-center gap-3"><button ref={menuBtn} type="button" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="mobile-nav" onClick={() => setMenuOpen(true)} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#e4e7de] bg-white lg:hidden"><Icon name="menu" /></button><div className="min-w-0"><p className="text-sm text-[#6b7465]">A little closer, every day.</p><p className="mt-1 font-heading text-base font-bold">{view === 'Home' ? 'Our happy place' : view}</p></div></div><div className="flex items-center gap-3 md:gap-5"><div className="hidden items-center gap-2 rounded-full border border-[#e4e7de] bg-white px-4 md:flex"><Icon name="search" className="h-4 w-4 text-[#6a7363]" /><input aria-label="Search memories" value={query} onChange={e => { setQuery(e.target.value); if (view !== 'Home') setView('Memories') }} className="min-h-10 w-40 bg-transparent text-sm outline-none" placeholder="Find a memory..." /></div><div className="relative"><button className="relative flex h-11 w-11 items-center justify-center rounded-full border border-[#e4e7de]" aria-label="Notifications" aria-haspopup="dialog" aria-expanded={bellOpen} onClick={onBell}><Icon name="bell" />{(chat.mentionCount > 0 || chat.unreadCount > 0) && <span aria-hidden="true" className={`absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full border-2 border-white ${chat.mentionCount ? 'bg-[#e0a21c]' : 'bg-[#d9715c]'}`} />}</button>{bellOpen && bn.enabled && <NotificationPanel rows={bellRows} recent={bn.recent} onClose={() => setBellOpen(false)} onClear={bn.clear} onOpen={target => { setBellOpen(false); navigateToTarget(target) }} footer={<button type="button" onClick={() => { setBellOpen(false); setModal('settings') }} className="min-h-9 text-xs text-[#727b69] underline">Notification settings</button>} />}</div><button onClick={() => setModal('settings')} aria-label="Your account"><Avatar person={data.user} /></button></div>
       </header>
       <main className="mx-auto max-w-[1600px] p-5 md:p-8 lg:p-9">
         {view !== 'Group chat' && <div className="mb-7 flex flex-wrap items-center justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[1.5px] text-[#727b69]"><span className="h-1.5 w-1.5 rounded-full bg-[#d3785e]" />Our people. Our stories.</div><h1 className="font-heading text-3xl font-bold tracking-[-1.1px] md:text-[34px]">{view === 'Home' ? <>Life’s better in our circle<span className="text-[#dd806a]">.</span></> : view === 'Memories' ? 'The moments we keep.' : view === 'Group chat' ? 'The conversation never ends.' : view === 'Calendar' ? 'Good days to remember.' : 'Your favorite people.'}</h1><p className="mt-2 text-sm text-[#6f7768]">{view === 'Home' ? 'The big adventures, the little moments, and everything in between.' : 'A little space for everything that brings us together.'}</p></div>{view === 'Calendar' ? <button className={button} onClick={() => openEventModal()}><Icon name="plus" />{isAdmin ? 'Add event' : 'Propose event'}</button> : <button className={button} onClick={() => setModal('upload')}><Icon name="plus" />Share a memory</button>}</div>}
@@ -511,7 +575,7 @@ export default function Circle() {
     </Modal>}
     {notice && <div role="status" className="fixed bottom-5 left-1/2 z-[70] w-[calc(100%-32px)] max-w-lg -translate-x-1/2 rounded-xl bg-[#34432e] px-5 py-4 text-sm text-white shadow-lg">{notice}</div>}
     {modal === 'upload' && <Modal title="Keep this moment." close={close}><div onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addFiles(e.dataTransfer.files) }} className="rounded-2xl border-2 border-dashed border-[#cdd5c1] bg-[#f5f7f0] p-8 text-center"><Icon name="photo" className="mx-auto mb-3 h-8 w-8 text-[#768c61]" /><p className="text-sm font-semibold">Drop your photos & videos here</p><p className="my-2 text-xs text-[#68775b]">No size limit on photos or videos</p><label className={`${button} mt-2 cursor-pointer`}>Choose files<input type="file" multiple accept="image/*,video/*" className="sr-only" onChange={e => addFiles(e.target.files)} /></label></div><div className="mt-5 space-y-4">{files.map((entry, i) => <div key={`${entry.file.name}${i}`} className="space-y-2 rounded-xl border border-[#e4e8db] p-4"><div className="flex items-center justify-between gap-2"><p className="truncate text-sm font-semibold">{entry.file.name}</p><button className="h-11 w-11 shrink-0" aria-label={`Remove ${entry.file.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>×</button></div><input aria-label={`Description for ${entry.file.name}`} value={entry.description} placeholder="What’s the story behind this one? (optional)" className={input} onChange={e => setFiles(files.map((f, j) => j === i ? { ...f, description: e.target.value } : f))} /><input aria-label={`Date for ${entry.file.name}`} type="date" value={entry.date} className={input} onChange={e => setFiles(files.map((f, j) => j === i ? { ...f, date: e.target.value } : f))} /></div>)}</div><button disabled={busy || !files.length || files.some(f => !f.date)} onClick={uploadAll} className={`${button} mt-5 w-full disabled:cursor-not-allowed disabled:bg-stone-200`}>{busy ? 'Sharing…' : `Share ${files.length || ''} ${files.length === 1 ? 'memory' : 'memories'}`}</button></Modal>}
-    {modal === 'settings' && data.user && <Modal title="Your little space." close={close}><div className="mb-5 flex items-center gap-4"><Avatar person={data.user} /><label className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-[#9b4e3a]">Change profile picture<input type="file" accept="image/*" className="sr-only" onChange={async e => { const file = e.target.files?.[0]; if (!file) return; const form = new FormData(); form.set('action', 'avatar'); try { if (needsDirectUpload(file)) form.set('path', await uploadDirect(file, 'avatar')); else form.set('file', file); await mutate(form); await refresh(); setNotice('Profile picture updated.') } catch (err) { setNotice((err as Error).message) } }} /></label></div><form onSubmit={e => { e.preventDefault(); void submit(new FormData(e.currentTarget), 'settings') }} className="space-y-4"><label className="block text-sm">Real name<input className={`${input} mt-2`} name="name" defaultValue={data.user.name} required maxLength={80} /></label><label className="block text-sm">Username<input className={`${input} mt-2`} name="username" defaultValue={data.user.username} required minLength={2} maxLength={40} pattern="[A-Za-z0-9_.\-]+" title="Letters, numbers, dots, dashes and underscores" autoComplete="username" /><span className="mt-1 block text-xs text-[#727b69]">Friends see you as @{data.user.username}. You still sign in with your email.</span></label><label className="block text-sm">A little about you<textarea className={`${input} mt-2`} name="bio" defaultValue={data.user.bio || ''} maxLength={500} /></label><button className={button} disabled={busy}>Save changes</button></form>
+    {modal === 'settings' && data.user && <Modal title="Your little space." close={close}><div className="mb-5 flex items-center gap-4"><Avatar person={data.user} /><label className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-[#9b4e3a]">Change profile picture<input type="file" accept="image/*" className="sr-only" onChange={async e => { const file = e.target.files?.[0]; if (!file) return; const form = new FormData(); form.set('action', 'avatar'); try { if (needsDirectUpload(file)) form.set('path', await uploadDirect(file, 'avatar')); else form.set('file', file); await mutate(form); await refresh(); setNotice('Profile picture updated.') } catch (err) { setNotice((err as Error).message) } }} /></label></div><div className="mb-5 flex items-center justify-between gap-4 rounded-xl bg-[#f5f7f0] p-4"><div className="min-w-0"><p id="bn-label" className="text-sm font-semibold">Browser notifications</p><p className="mt-0.5 text-xs text-[#727b69]">{!bn.supported ? 'This browser doesn’t support notifications.' : bn.permission === 'denied' ? 'Blocked by your browser. Allow notifications for this site in its settings, then come back.' : 'Reminders before events and birthdays, and when someone @mentions you.'}</p></div><button type="button" role="switch" aria-checked={bn.enabled} aria-labelledby="bn-label" disabled={!bn.supported || bn.permission === 'denied'} onClick={async () => { const result = await bn.setEnabled(!bn.enabled); if (result === 'denied') setNotice('Notifications are blocked. You can allow them from your browser’s site settings.') }} className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-40 ${bn.enabled ? 'bg-[#6c8656]' : 'bg-[#cfd4c6]'}`}><span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${bn.enabled ? 'left-[22px]' : 'left-0.5'}`} /></button></div><form onSubmit={e => { e.preventDefault(); void submit(new FormData(e.currentTarget), 'settings') }} className="space-y-4"><label className="block text-sm">Real name<input className={`${input} mt-2`} name="name" defaultValue={data.user.name} required maxLength={80} /></label><label className="block text-sm">Username<input className={`${input} mt-2`} name="username" defaultValue={data.user.username} required minLength={2} maxLength={40} pattern="[A-Za-z0-9_.\-]+" title="Letters, numbers, dots, dashes and underscores" autoComplete="username" /><span className="mt-1 block text-xs text-[#727b69]">Friends see you as @{data.user.username}. You still sign in with your email.</span></label><label className="block text-sm">A little about you<textarea className={`${input} mt-2`} name="bio" defaultValue={data.user.bio || ''} maxLength={500} /></label><button className={button} disabled={busy}>Save changes</button></form>
       <form onSubmit={changePassword} className="mt-7 space-y-4 border-t border-[#ece9e3] pt-6"><h3 className="font-heading text-base font-bold">Change password</h3>
         <div><label htmlFor="pw-current" className="block text-sm">Current password</label><PasswordInput id="pw-current" name="currentPassword" className={input} wrapperClassName="mt-2" autoComplete="current-password" required /></div>
         <div><label htmlFor="pw-new" className="block text-sm">New password <span className="text-[#727b69]">(at least 8 characters)</span></label><PasswordInput id="pw-new" name="newPassword" className={input} wrapperClassName="mt-2" autoComplete="new-password" minLength={8} required /></div>

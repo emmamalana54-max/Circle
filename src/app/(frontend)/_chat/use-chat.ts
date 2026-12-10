@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ACTIVE_WINDOW_MS, TYPING_WINDOW_MS, type ChatMessage, type ChatPayload, type ChatPoll, type ChatPresence, type ChatReplyPreview } from '@/lib/chat-shared'
 import { needsDirectUpload, uploadDirect } from '@/lib/upload-client'
+import { uuid } from '@/lib/uuid'
 
 type ChatResponse = ChatPayload & { pinned?: ChatMessage[] }
 type Status = 'loading' | 'ready' | 'error'
@@ -172,7 +173,7 @@ export function useChat(user: { id: string | number } | null, opts: { active: bo
 
   // ---- sending
   const sendText = useCallback(async (text: string, replyTo?: string) => {
-    const clientId = crypto.randomUUID()
+    const clientId = uuid()
     const target = replyTo ? store.current.find(m => m.id === replyTo) : undefined
     const temp: ChatMessage = {
       id: `pending-${clientId}`, clientId, kind: 'text', text, createdAt: new Date().toISOString(), unsent: false, authorId: meId,
@@ -202,16 +203,16 @@ export function useChat(user: { id: string | number } | null, opts: { active: bo
   const sendPhoto = useCallback(async ({ file, caption, width, height }: SendPhoto, replyTo?: string) => {
     // Big photos are sent to Google Drive in chunks (Vercel functions reject request bodies over ~4.5 MB).
     const mediaPath = needsDirectUpload(file) ? await uploadDirect(file, 'chat') : undefined
-    const json = await request({ method: 'POST', body: formOf({ action: 'send', kind: 'image', file: mediaPath ? undefined : file, mediaPath, text: caption, replyTo, clientId: crypto.randomUUID(), width: width ? String(width) : undefined, height: height ? String(height) : undefined }) })
+    const json = await request({ method: 'POST', body: formOf({ action: 'send', kind: 'image', file: mediaPath ? undefined : file, mediaPath, text: caption, replyTo, clientId: uuid(), width: width ? String(width) : undefined, height: height ? String(height) : undefined }) })
     upsert(json.message)
   }, [upsert])
   const sendVoice = useCallback(async (voice: SendVoice, replyTo?: string) => {
     const file = new File([voice.blob], voice.fileName, { type: voice.mimeType })
-    const json = await request({ method: 'POST', body: formOf({ action: 'send', kind: 'voice', file, durationMs: String(voice.durationMs), waveform: JSON.stringify(voice.waveform), replyTo, clientId: crypto.randomUUID() }) })
+    const json = await request({ method: 'POST', body: formOf({ action: 'send', kind: 'voice', file, durationMs: String(voice.durationMs), waveform: JSON.stringify(voice.waveform), replyTo, clientId: uuid() }) })
     upsert(json.message)
   }, [upsert])
   const createPoll = useCallback(async (poll: { question: string; options: string[]; multiple: boolean }, replyTo?: string) => {
-    const json = await request({ method: 'POST', body: formOf({ action: 'create_poll', question: poll.question, option: poll.options, multiple: poll.multiple ? '1' : '0', replyTo, clientId: crypto.randomUUID() }) })
+    const json = await request({ method: 'POST', body: formOf({ action: 'create_poll', question: poll.question, option: poll.options, multiple: poll.multiple ? '1' : '0', replyTo, clientId: uuid() }) })
     upsert(json.message)
   }, [upsert])
 
