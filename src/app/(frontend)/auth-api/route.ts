@@ -1,6 +1,8 @@
+import { after } from 'next/server'
 import { adminClient } from '@/lib/supabase/admin'
 import { authClient } from '@/lib/supabase/server'
 import { storeMedia } from '@/lib/media-storage'
+import { hashResetToken, resetBaseUrl, sendPasswordReset } from '@/lib/password-reset'
 import { getProfile, type ProfileRow } from '@/lib/session'
 import { ALLOWED_MEDIA, isValidDate, safeExtension, sameOrigin, setupHint } from '@/lib/circle-shared'
 
@@ -52,6 +54,42 @@ export async function POST(request: Request) {
       if (profile.status === 'pending') return reject('Your membership is still awaiting admin approval.')
       if (profile.status === 'declined') return reject('Your membership request was declined. Please contact an admin.')
       return Response.json({ ok: true, redirect: '/' })
+    }
+
+    if (action === 'forgot-password') {
+      const email = text('email', 254).toLowerCase()
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Enter a valid email address.')
+      const baseUrl = resetBaseUrl(request)
+      // Runs after the response, so response time doesn't reveal whether the account exists.
+      after(() => sendPasswordReset(email, baseUrl).catch(error => console.error('[auth-api] password reset email failed:', error?.message ?? error)))
+      return Response.json({ ok: true, message: 'If an account with that email exists, a password reset link has been sent.' })
+    }
+
+    if (action === 'reset-password') {
+      const token = text('token', 128)
+      const password = text('password', 200) // trimmed the same way as login and register
+      const expired = 'This reset link is invalid or has expired. Please request a new one.'
+      if (!/^[0-9a-f]{64}$/.test(token)) return fail(expired)
+      if (password.length < 8) return fail('Your password must be at least 8 characters.')
+
+      const admin = adminClient()
+      const tokenHash = hashResetToken(token)
+      const now = new Date().toISOString()
+      // Claim the token in one statement, so two simultaneous requests can't both use it.
+      const { data: claimed, error: claimError } = await admin.from('password_reset_tokens')
+        .update({ used_at: now }).eq('token_hash', tokenHash).is('used_at', null).gt('expires_at', now)
+        .select('user_id').maybeSingle()
+      if (claimError) throw claimError
+      if (!claimed) return fail(expired)
+
+      // Supabase Auth hashes and stores the password, as it does at sign-up.
+      const updated = await admin.auth.admin.updateUserById(claimed.user_id, { password })
+      if (updated.error) {
+        await admin.from('password_reset_tokens').update({ used_at: null }).eq('token_hash', tokenHash) // let them retry
+        console.error('[auth-api] password reset failed:', updated.error.message)
+        return fail('We couldn’t set that password. Try a different one (up to 72 characters).')
+      }
+      return Response.json({ ok: true, message: 'Your password has been reset. Sign in with your new password.' })
     }
 
     if (action === 'register') {
