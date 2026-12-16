@@ -45,6 +45,8 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
+  // sharp is a native module (used to resize thumbnails in the media route), so it must not be bundled.
+  serverExternalPackages: ['sharp'],
   allowedDevOrigins: [...lanDevOrigins, ...extraDevOrigins],
   // Prerender source maps add ~100 MB per static build worker
   enablePrerenderSourceMaps: false,

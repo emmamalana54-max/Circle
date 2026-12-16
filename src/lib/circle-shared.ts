@@ -63,6 +63,19 @@ export function toPerson(p: PersonSource) {
   }
 }
 
+/** A memory row as the Circle UI consumes it (`people` maps profile ids to toPerson() results, `hearts` holds heart counts by memory id). */
+export function toMemory(m: Record<string, any>, people: Map<string, ReturnType<typeof toPerson>>, hearts: Map<string, number>) {
+  return {
+    id: m.id as string,
+    description: (m.description ?? '') as string,
+    date: m.date as string,
+    createdAt: m.created_at as string,
+    author: people.get(m.author_id),
+    reactions: hearts.get(m.id) ?? 0,
+    file: { id: m.id as string, url: mediaUrl(m.file_path), alt: (m.file_alt ?? m.description ?? undefined) as string | undefined, mimeType: m.file_mime as string | undefined },
+  }
+}
+
 export function safeExtension(name: string, mime: string) {
   const fromName = name.includes('.') ? name.split('.').pop()!.toLowerCase().replace(/[^a-z0-9]/g, '') : ''
   return (fromName || mime.split('/')[1] || 'bin').slice(0, 8)

@@ -1,4 +1,4 @@
-import { getMember } from '@/lib/session'
+import { getMemberCached } from '@/lib/session'
 import { serveMedia } from '@/lib/media-storage'
 
 // googleapis needs Node APIs, and every response depends on the signed-in member.
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
  * Supports HTTP Range so large videos start quickly and can be seeked.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
-  const member = await getMember()
+  const member = await getMemberCached()
   if (!member) return new Response('Sign in to view this.', { status: 401 })
 
   const { path } = await params

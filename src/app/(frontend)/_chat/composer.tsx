@@ -100,37 +100,37 @@ export const Composer = forwardRef<ComposerHandle, {
   useEffect(() => { finish.current = (s: boolean) => { void finishVoice(s) } })
 
   const hasContent = !!draft.trim() || !!photo
-  const iconBtn = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#8a5a4c] hover:bg-[#f9e6df] disabled:opacity-50'
+  const iconBtn = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#8a5a4c] dark:text-[#BB9B92] hover:bg-[#f9e6df] dark:hover:bg-[#3F281F] disabled:opacity-50'
 
-  return <div className="border-t border-[#e7ebdf] bg-white px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
-    {typingNames.length > 0 && <p role="status" className="mb-1.5 flex items-center gap-2 px-2 text-xs text-[#677956]">
+  return <div className="border-t border-[#e7ebdf] dark:border-[#2E2A27] bg-white dark:bg-[#221F1D] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
+    {typingNames.length > 0 && <p role="status" className="mb-1.5 flex items-center gap-2 px-2 text-xs text-[#677956] dark:text-[#A8A29E]">
       <span aria-hidden="true" className="flex gap-0.5">{[0, 150, 300].map(d => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#9eb186]" style={{ animationDelay: `${d}ms` }} />)}</span>
       {typingNames.length === 1 ? `${typingNames[0]} is typing…` : typingNames.length === 2 ? `${typingNames[0]} and ${typingNames[1]} are typing…` : 'Several friends are typing…'}
     </p>}
 
-    {reply && !reply.unsent && <div className="mb-2 flex items-stretch gap-1 rounded-2xl border-l-4 border-[#d9715c] bg-[#f6f3ec] pl-3 pr-1">
+    {reply && !reply.unsent && <div className="mb-2 flex items-stretch gap-1 rounded-2xl border-l-4 border-[#d9715c] bg-[#f6f3ec] dark:bg-[#2E2B28] pl-3 pr-1">
       <button type="button" onClick={() => onJump(reply.id)} title="Jump to the original message" aria-label={`Replying to ${reply.authorId === chat.meId ? 'yourself' : nameOf(people, reply.authorId)}. Jump to the original message`} className="flex min-w-0 flex-1 items-center gap-2.5 py-2 text-left">
         {reply.kind === 'image' && reply.media && /* eslint-disable-next-line @next/next/no-img-element */ <img src={reply.media.url} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />}
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1 text-xs font-semibold text-[#a54432]"><Icon name="reply" className="h-3.5 w-3.5" />Replying to {reply.authorId === chat.meId ? 'yourself' : nameOf(people, reply.authorId)}</span>
-          <span className="block truncate text-sm text-[#5c6654]">{messageSnippet(reply)}</span>
+          <span className="flex items-center gap-1 text-xs font-semibold text-[#a54432] dark:text-[#CC8C80]"><Icon name="reply" className="h-3.5 w-3.5" />Replying to {reply.authorId === chat.meId ? 'yourself' : nameOf(people, reply.authorId)}</span>
+          <span className="block truncate text-sm text-[#5c6654] dark:text-[#BEBAB5]">{messageSnippet(reply)}</span>
         </span>
       </button>
-      <button type="button" aria-label="Cancel reply" onClick={onCancelReply} className="flex h-11 w-11 shrink-0 items-center justify-center self-center rounded-full text-[#6c7562] hover:bg-stone-200/60"><Icon name="close" className="h-4 w-4" /></button>
+      <button type="button" aria-label="Cancel reply" onClick={onCancelReply} className="flex h-11 w-11 shrink-0 items-center justify-center self-center rounded-full text-[#6c7562] dark:text-[#A8A29E] hover:bg-stone-200/60 dark:hover:bg-[#38332F]/60"><Icon name="close" className="h-4 w-4" /></button>
     </div>}
 
-    {photo && <div className="mb-2 flex items-center gap-3 rounded-2xl bg-[#f6f3ec] p-2">
+    {photo && <div className="mb-2 flex items-center gap-3 rounded-2xl bg-[#f6f3ec] dark:bg-[#2E2B28] p-2">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={photo.url} alt="Photo ready to send" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
-      <div className="min-w-0 flex-1 text-sm"><p className="truncate font-semibold">{photo.file.name}</p><p className="text-xs text-[#6c7562]">Add a caption below, then send.</p></div>
-      <button type="button" aria-label="Remove photo" onClick={clearPhoto} disabled={busy} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#6c7562] hover:bg-stone-200/60"><Icon name="close" className="h-4 w-4" /></button>
+      <div className="min-w-0 flex-1 text-sm"><p className="truncate font-semibold">{photo.file.name}</p><p className="text-xs text-[#6c7562] dark:text-[#A8A29E]">Add a caption below, then send.</p></div>
+      <button type="button" aria-label="Remove photo" onClick={clearPhoto} disabled={busy} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#6c7562] dark:text-[#A8A29E] hover:bg-stone-200/60 dark:hover:bg-[#38332F]/60"><Icon name="close" className="h-4 w-4" /></button>
     </div>}
 
     <div className="flex items-end gap-1.5">
       {rec.recording ? <RecordingBar elapsed={rec.elapsed} live={rec.live} busy={busy} onCancel={() => void finishVoice(false)} onSend={() => void finishVoice(true)} /> : <>
         <button type="button" aria-label="Attach a photo or create a poll" aria-haspopup="menu" aria-expanded={!!attachRect} disabled={busy} className={iconBtn} onClick={e => setAttachRect(e.currentTarget.getBoundingClientRect())}><Icon name="plus" className="h-6 w-6" /></button>
         <input ref={fileInput} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={e => { const f = e.target.files?.[0]; if (f) attach(f); e.target.value = '' }} />
-        <div className="flex min-h-11 min-w-0 flex-1 items-center rounded-3xl border border-[#e3e8da] bg-[#fafbf7] px-4 py-2 focus-within:border-[#d7715e]">
+        <div className="flex min-h-11 min-w-0 flex-1 items-center rounded-3xl border border-[#e3e8da] dark:border-[#2E2A27] bg-[#fafbf7] dark:bg-[#272522] px-4 py-2 focus-within:border-[#d7715e]">
           <MentionTextarea
             ref={field} label="Write a group message" value={draft} members={members}
             placeholder={photo ? 'Add a caption…' : 'Message the circle… type @ to mention'}
@@ -140,14 +140,14 @@ export const Composer = forwardRef<ComposerHandle, {
           />
         </div>
         {hasContent || !voiceOk
-          ? <button type="button" aria-label="Send message" onClick={() => void send()} disabled={busy || !hasContent} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#df705a] text-white transition hover:bg-[#d96049] disabled:bg-stone-200 disabled:text-stone-400"><Icon name="send" className="h-5 w-5" /></button>
+          ? <button type="button" aria-label="Send message" onClick={() => void send()} disabled={busy || !hasContent} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#df705a] text-white transition hover:bg-[#d96049] disabled:bg-stone-200 dark:disabled:bg-[#38332F] disabled:text-stone-400"><Icon name="send" className="h-5 w-5" /></button>
           : <button type="button" aria-label="Record a voice message" title="Record a voice message" onClick={() => void startVoice()} disabled={busy} className={iconBtn}><Icon name="mic" className="h-6 w-6" /></button>}
       </>}
     </div>
 
     {attachRect && <Popover rect={attachRect} width={200} height={130} label="Add to message" onClose={() => setAttachRect(null)}>
-      <button type="button" role="menuitem" className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-[#f5f7f0]" onClick={() => { setAttachRect(null); fileInput.current?.click() }}><Icon name="photo" className="text-[#6c8656]" />Photo</button>
-      <button type="button" role="menuitem" className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-[#f5f7f0]" onClick={() => { setAttachRect(null); setPollOpen(true) }}><Icon name="poll" className="text-[#d9715c]" />Poll</button>
+      <button type="button" role="menuitem" className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-[#f5f7f0] dark:hover:bg-[#2C2926]" onClick={() => { setAttachRect(null); fileInput.current?.click() }}><Icon name="photo" className="text-[#6c8656] dark:text-[#A8A29E]" />Photo</button>
+      <button type="button" role="menuitem" className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-[#f5f7f0] dark:hover:bg-[#2C2926]" onClick={() => { setAttachRect(null); setPollOpen(true) }}><Icon name="poll" className="text-[#d9715c] dark:text-[#C9715F]" />Poll</button>
     </Popover>}
     {pollOpen && <PollModal close={closePoll} onCreate={async poll => { await chat.createPoll(poll, replyId); onCancelReply(); onSent() }} />}
   </div>

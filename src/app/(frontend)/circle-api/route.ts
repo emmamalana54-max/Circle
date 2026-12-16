@@ -4,8 +4,9 @@ import { supabaseAnonKey, supabaseUrl } from '@/lib/supabase/env'
 import { removeMedia, storeMedia } from '@/lib/media-storage'
 import { getMember, PROFILE_PUBLIC_COLUMNS, type ProfileRow } from '@/lib/session'
 import type { MemorySort } from '@/lib/circle-shared'
-import { ALLOWED_CHAT_IMAGE, ALLOWED_MEDIA, EVENT_CATEGORIES, MEMORY_SORTS, SORTED_CURSOR, UUID, isValidDate, isValidTime, afterSortedCursor, mediaUrl, safeExtension, sameOrigin, setupHint, toEvent, toPerson } from '@/lib/circle-shared'
+import { ALLOWED_CHAT_IMAGE, ALLOWED_MEDIA, EVENT_CATEGORIES, MEMORY_SORTS, SORTED_CURSOR, UUID, isValidDate, isValidTime, afterSortedCursor, mediaUrl, safeExtension, sameOrigin, setupHint, toEvent, toMemory, toPerson } from '@/lib/circle-shared'
 import { checkDriveUpload } from '@/lib/direct-upload'
+import { throwbacks } from '@/lib/throwbacks'
 
 /** Memories have no size limit (Drive's own 5 TB applies); this only bounds the non-chunked path, which buffers the file in memory. */
 const INLINE_UPLOAD_MAX_BYTES = 25 * 1024 * 1024
@@ -43,6 +44,8 @@ const loadFailed = (error: unknown) => {
  *   One page of memories (newest added first unless `sort` says otherwise): { memories, hasMore, nextCursor, total? }. `total` is only sent with the first page.
  * GET /circle-api?uploaders=1
  *   How many memories each member has shared: { uploaders: [{ id, count }] } (members with none are left out). Used by the "By Uploader" tab.
+ * GET /circle-api?throwbacks=1&today=YYYY-MM-DD   (or ?throwbacks=random&exclude=<ids>)
+ *   The Home page's curated throwbacks (read-only highlights; see lib/throwbacks.ts).
  * GET /circle-api?albumIds=<albumId>
  *   Just the ids of every memory in an album: { ids }.
  */
@@ -125,24 +128,18 @@ async function memoriesPage(params: URLSearchParams) {
   })
 }
 
-const toMemory = (m: Row, people: Map<string, ReturnType<typeof toPerson>>, hearts: Map<string, number>) => ({
-  id: m.id,
-  description: m.description ?? '',
-  date: m.date,
-  createdAt: m.created_at as string,
-  author: people.get(m.author_id),
-  reactions: hearts.get(m.id) ?? 0,
-  file: { id: m.id, url: mediaUrl(m.file_path), alt: m.file_alt ?? m.description ?? undefined, mimeType: m.file_mime },
-})
-
 export async function GET(request: Request) {
   const me = await getMember()
   const params = new URL(request.url).searchParams
+  const wantsThrowbacks = params.has('throwbacks')
   const wantsMemories = params.has('memories') || params.has('albumIds') || params.has('uploaders')
   if (!me) {
-    return Response.json(wantsMemories
+    return Response.json(wantsThrowbacks ? { spotlight: null, flashback: null, random: null, best: null, memory: null } : wantsMemories
       ? { memories: [], ids: [], uploaders: [], hasMore: false, nextCursor: null, total: 0 }
       : { user: null, members: [], albums: [], albumsReady: false, events: [], eventsReady: false })
+  }
+  if (wantsThrowbacks) {
+    try { return Response.json(await throwbacks(params)) } catch (error) { return loadFailed(error) }
   }
   if (wantsMemories) return memoriesPage(params)
 

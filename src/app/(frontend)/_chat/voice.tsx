@@ -119,9 +119,9 @@ export function useVoiceRecorder(onLimit: () => void) {
 /** The bar shown instead of the text field while recording. */
 export function RecordingBar({ elapsed, live, onCancel, onSend, busy }: { elapsed: number; live: number[]; onCancel: () => void; onSend: () => void; busy: boolean }) {
   const bars = Array.from({ length: 32 }, (_, i) => live[live.length - 32 + i] ?? 0)
-  return <div role="status" aria-label="Recording a voice message" className="flex min-h-12 flex-1 items-center gap-3 rounded-full border border-[#efc9bd] bg-[#fdf0ea] pl-2 pr-1.5">
-    <button type="button" aria-label="Cancel recording" onClick={onCancel} disabled={busy} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#a34230] hover:bg-[#f7dfd8]"><Icon name="trash" className="h-5 w-5" /></button>
-    <span className="flex shrink-0 items-center gap-2 text-sm font-semibold tabular-nums text-[#a34230]"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#d9453a]" />{formatDuration(elapsed)}</span>
+  return <div role="status" aria-label="Recording a voice message" className="flex min-h-12 flex-1 items-center gap-3 rounded-full border border-[#efc9bd] dark:border-[#4E3229] bg-[#fdf0ea] dark:bg-[#3A2318] pl-2 pr-1.5">
+    <button type="button" aria-label="Cancel recording" onClick={onCancel} disabled={busy} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#a34230] dark:text-[#CE8F83] hover:bg-[#f7dfd8] dark:hover:bg-[#432A22]"><Icon name="trash" className="h-5 w-5" /></button>
+    <span className="flex shrink-0 items-center gap-2 text-sm font-semibold tabular-nums text-[#a34230] dark:text-[#CE8F83]"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#d9453a]" />{formatDuration(elapsed)}</span>
     <span aria-hidden="true" className="flex h-8 min-w-0 flex-1 items-center justify-end gap-[3px] overflow-hidden">{bars.map((v, i) => <span key={i} className="w-[3px] shrink-0 rounded-full bg-[#d9715c]" style={{ height: `${Math.max(12, v * 100)}%`, opacity: v ? 1 : 0.3 }} />)}</span>
     <button type="button" aria-label="Send voice message" onClick={onSend} disabled={busy} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#df705a] text-white hover:bg-[#d96049] disabled:opacity-60"><Icon name="send" className="h-4 w-4" /></button>
   </div>
@@ -203,11 +203,11 @@ export function VoiceBubble({ media, mine }: { media: ChatMedia; mine: boolean }
         }}
         className="flex h-8 cursor-pointer touch-pan-y items-center gap-[2px]"
       >
-        {bars.map((v, i) => <span key={i} className={`min-w-0 flex-1 rounded-full transition-colors ${i / bars.length < progress ? accent : mine ? 'bg-[#e6b8aa]' : 'bg-[#c3ceb6]'}`} style={{ height: `${Math.max(14, v)}%` }} />)}
+        {bars.map((v, i) => <span key={i} className={`min-w-0 flex-1 rounded-full transition-colors ${i / bars.length < progress ? accent : mine ? 'bg-[#e6b8aa] dark:bg-[#614137]' : 'bg-[#c3ceb6] dark:bg-[#56514B]'}`} style={{ height: `${Math.max(14, v)}%` }} />)}
       </div>
-      <div className="mt-0.5 flex items-center justify-between text-[11px] tabular-nums text-[#6c7562]">
+      <div className="mt-0.5 flex items-center justify-between text-[11px] tabular-nums text-[#6c7562] dark:text-[#A8A29E]">
         <span>{failed ? 'Couldn’t play. Tap to retry' : formatDuration(current)}</span>
-        {isPlaying || progress > 0 ? <button type="button" onClick={cycleSpeed} aria-label={`Playback speed ${speed}x`} className="rounded-full bg-black/5 px-1.5 font-semibold">{speed}x</button> : null}
+        {isPlaying || progress > 0 ? <button type="button" onClick={cycleSpeed} aria-label={`Playback speed ${speed}x`} className="rounded-full bg-black/5 dark:bg-white/10 px-1.5 font-semibold">{speed}x</button> : null}
       </div>
     </div>
   </div>

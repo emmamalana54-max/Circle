@@ -8,9 +8,9 @@ import dynamic from 'next/dynamic'
 const Circle = dynamic(() => import('./circle'), {
   ssr: false,
   loading: () => (
-    <main aria-busy="true" aria-label="Loading Circle" className="flex min-h-screen items-center justify-center bg-[#f8f9f6] font-sans text-[#30362f]">
+    <main aria-busy="true" aria-label="Loading Circle" className="flex min-h-screen items-center justify-center bg-[#f8f9f6] dark:bg-[#181615] font-sans text-[#30362f] dark:text-[#F5F2EE]">
       <div role="status" className="text-center">
-        <span className="mx-auto mb-4 block h-10 w-10 rounded-full border-[8px] border-[#e9826b]" />
+        <span className="mx-auto mb-4 block h-10 w-10 rounded-full border-[8px] border-[#e9826b] dark:border-[#7C4539]" />
         <p className="text-lg font-semibold">Opening your circle…</p>
       </div>
     </main>

@@ -29,7 +29,7 @@ export type MemoryFeed = {
   remove: (id: string) => void
 }
 
-const POLL_MS = 7000
+const POLL_MS = 15000
 export type MemorySort = 'added_desc' | 'added_asc' | 'taken_desc' | 'taken_asc'
 const INITIAL: State = { items: [], hasMore: false, total: null, loaded: false }
 
@@ -47,6 +47,7 @@ export function useMemoryFeed({ enabled, type, q = '', album, author, sort = 'ad
   const generation = useRef(0)
   const loadingMoreRef = useRef(false)
   const keyRef = useRef<string | null>(null)
+  const lastNewest = useRef('') // raw text of the last newest-page answer, to skip re-rendering when a poll finds nothing new
   useEffect(() => { stateRef.current = state }, [state])
 
   const url = useCallback((extra: Record<string, string> = {}) => {
@@ -66,9 +67,12 @@ export function useMemoryFeed({ enabled, type, q = '', album, author, sort = 'ad
     try {
       const res = await fetch(key)
       if (!res.ok) throw new Error('load failed')
-      const page: Page = await res.json()
+      const text = await res.text()
       if (gen !== generation.current) return
       setError(false)
+      if (text === lastNewest.current) return
+      lastNewest.current = text
+      const page: Page = JSON.parse(text)
       setState(prev => {
         // The newest page replaces the top of the list; older pages you already scrolled through are kept underneath it.
         const last = page.memories[page.memories.length - 1]
@@ -117,6 +121,7 @@ export function useMemoryFeed({ enabled, type, q = '', album, author, sort = 'ad
   }, [])
 
   const remove = useCallback((id: string) => {
+    lastNewest.current = ''
     setState(prev => (prev.items.some(m => String(m.id) === id) ? { ...prev, items: prev.items.filter(m => String(m.id) !== id), total: prev.total === null ? null : Math.max(0, prev.total - 1) } : prev))
   }, [])
 
@@ -125,6 +130,7 @@ export function useMemoryFeed({ enabled, type, q = '', album, author, sort = 'ad
     if (keyRef.current !== key) {
       keyRef.current = key
       generation.current += 1
+      lastNewest.current = ''
       loadingMoreRef.current = false
       setLoadingMore(false)
       setState(INITIAL)
@@ -133,7 +139,9 @@ export function useMemoryFeed({ enabled, type, q = '', album, author, sort = 'ad
     if (!enabled) return
     void refresh()
     const timer = setInterval(() => { if (document.visibilityState !== 'hidden') void refresh() }, POLL_MS)
-    return () => clearInterval(timer)
+    const wake = () => { if (document.visibilityState === 'visible') void refresh() }
+    document.addEventListener('visibilitychange', wake)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', wake) }
   }, [enabled, key, refresh])
 
   return { items: state.items, total: state.total, hasMore: state.hasMore, loaded: state.loaded, loadingMore, error, loadMore, refresh, refreshOne, remove }

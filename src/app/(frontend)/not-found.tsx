@@ -10,7 +10,7 @@ export default function NotFound() {
   return (
     <main className="mx-auto flex min-h-[50vh] max-w-2xl flex-col items-center justify-center px-8 py-16 text-center">
       <h1 className="text-3xl font-semibold tracking-tight">Page Not Found</h1>
-      <p className="mt-4 text-zinc-600">
+      <p className="mt-4 text-zinc-600 dark:text-[#A8A29E]">
         The page you&apos;re looking for doesn&apos;t exist or has been moved.
       </p>
       <Link

@@ -21,6 +21,6 @@ export function Popover({ rect, width, height = 260, label, onClose, children }:
   const style = above ? { left, width: w, bottom: vh - rect.top + 8, maxHeight: Math.max(160, rect.top - 16) } : { left, width: w, top: rect.bottom + 8, maxHeight: Math.max(160, vh - rect.bottom - 16) }
   return <>
     <button type="button" aria-label="Close menu" tabIndex={-1} className="fixed inset-0 z-[64] cursor-default" onClick={onClose} />
-    <div role="menu" aria-label={label} style={style} className="fixed z-[65] overflow-y-auto rounded-2xl border border-[#e5e3de] bg-white p-1.5 shadow-xl">{children}</div>
+    <div role="menu" aria-label={label} style={style} className="fixed z-[65] overflow-y-auto rounded-2xl border border-[#e5e3de] dark:border-[#2E2A27] bg-white dark:bg-[#221F1D] p-1.5 shadow-xl">{children}</div>
   </>
 }

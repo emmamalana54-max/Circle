@@ -128,7 +128,7 @@ export const MentionTextarea = forwardRef<MentionTextareaHandle, {
     {open && anchor && <ul
       id={listId} role="listbox" aria-label="Mention a friend"
       style={{ position: 'fixed', left: anchor.left, width: anchor.width, ...(above ? { bottom: window.innerHeight - anchor.top + 8 } : { top: anchor.bottom + 8 }) }}
-      className="z-[65] max-h-64 overflow-y-auto rounded-2xl border border-[#e5e3de] bg-white p-1.5 shadow-xl"
+      className="z-[65] max-h-64 overflow-y-auto rounded-2xl border border-[#e5e3de] dark:border-[#2E2A27] bg-white dark:bg-[#221F1D] p-1.5 shadow-xl"
     >
       {options.map((o, i) => <li key={o.key} id={`${listId}-${i}`} role="option" aria-selected={i === active}>
         <button
@@ -136,10 +136,10 @@ export const MentionTextarea = forwardRef<MentionTextareaHandle, {
           onMouseDown={e => e.preventDefault()}
           onMouseEnter={() => setActive(i)}
           onClick={() => insert(o.insert, query!.start)}
-          className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-2.5 text-left ${i === active ? 'bg-[#f9e6df]' : 'hover:bg-[#f5f7f0]'}`}
+          className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-2.5 text-left ${i === active ? 'bg-[#f9e6df] dark:bg-[#3F281F]' : 'hover:bg-[#f5f7f0] dark:hover:bg-[#2C2926]'}`}
         >
           {o.everyone ? <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#d9715c] text-white"><Icon name="users" className="h-4 w-4" /></span> : <Avatar person={o.person} small />}
-          <span className="min-w-0"><span className="block truncate text-sm font-semibold text-[#30362f]">{o.everyone ? '@everyone' : o.label}</span><span className="block truncate text-xs text-[#6c7562]">{o.sub}</span></span>
+          <span className="min-w-0"><span className="block truncate text-sm font-semibold text-[#30362f] dark:text-[#F5F2EE]">{o.everyone ? '@everyone' : o.label}</span><span className="block truncate text-xs text-[#6c7562] dark:text-[#A8A29E]">{o.sub}</span></span>
         </button>
       </li>)}
     </ul>}

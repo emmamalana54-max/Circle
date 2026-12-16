@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type P
 import Image from 'next/image'
 import type { Media, Memory, Person, RecordID } from './circle-types'
 
-export type IconName = 'home' | 'photo' | 'chat' | 'calendar' | 'users' | 'settings' | 'plus' | 'search' | 'bell' | 'arrow' | 'heart' | 'download' | 'close' | 'lock' | 'send' | 'chevron' | 'grid' | 'menu' | 'album' | 'trash' | 'edit' | 'back' | 'reply' | 'mic' | 'stop' | 'play' | 'pause' | 'smile' | 'pin' | 'more' | 'poll' | 'check' | 'at' | 'copy' | 'down' | 'viewSmall' | 'viewMedium' | 'viewLarge' | 'sort'
+export type IconName = 'home' | 'photo' | 'chat' | 'calendar' | 'users' | 'settings' | 'plus' | 'search' | 'bell' | 'arrow' | 'heart' | 'download' | 'close' | 'lock' | 'send' | 'chevron' | 'grid' | 'menu' | 'album' | 'trash' | 'edit' | 'back' | 'reply' | 'mic' | 'stop' | 'play' | 'pause' | 'smile' | 'pin' | 'more' | 'poll' | 'check' | 'at' | 'copy' | 'down' | 'viewSmall' | 'viewMedium' | 'viewLarge' | 'sort' | 'shuffle' | 'clock' | 'sun' | 'moon' | 'monitor'
 export function Icon({ name, className = '' }: { name: IconName; className?: string }) {
   const paths: Record<IconName, ReactNode> = {
     home: <><path d="m3 10 9-7 9 7v10H3Z" /><path d="M9 20v-7h6v7" /></>,
@@ -37,6 +37,11 @@ export function Icon({ name, className = '' }: { name: IconName; className?: str
     viewMedium: <><rect x="3" y="3" width="8" height="8" rx="1" /><rect x="13" y="3" width="8" height="8" rx="1" /><rect x="3" y="13" width="8" height="8" rx="1" /><rect x="13" y="13" width="8" height="8" rx="1" /></>,
     viewLarge: <><rect x="3" y="3" width="18" height="11" rx="2" /><path d="M3 18h18M3 21h11" /></>,
     sort: <path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3" />,
+    shuffle: <><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22" /><path d="m18 2 4 4-4 4" /><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2" /><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8" /><path d="m18 14 4 4-4 4" /></>,
+    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+    sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
+    moon: <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />,
+    monitor: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>,
     copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>,
   }
   return <svg aria-hidden="true" className={`h-5 w-5 shrink-0 ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>
@@ -44,7 +49,7 @@ export function Icon({ name, className = '' }: { name: IconName; className?: str
 /** Lazy by default: a long feed must not download every photo at once. Pass `eager` for the one image at the top of the page. */
 export function Photo({ media, className = '', eager = false, sizes = '(max-width: 800px) 90vw, 40vw' }: { media?: Media; className?: string; eager?: boolean; sizes?: string }) {
   const [failed, setFailed] = useState(false)
-  return <div className={`relative overflow-hidden bg-[#eee8df] ${className}`}>{media?.url && !failed ? <Image src={media.url} alt={media.alt || 'A shared memory'} fill loading={eager ? 'eager' : 'lazy'} sizes={sizes} className="object-cover" onError={() => setFailed(true)} /> : <div className="flex h-full items-center justify-center text-[#846c5c]"><Icon name="photo" className="h-9 w-9" /></div>}</div>
+  return <div className={`relative overflow-hidden bg-[#eee8df] dark:bg-[#3B352C] ${className}`}>{media?.url && !failed ? <Image src={media.url} alt={media.alt || 'A shared memory'} fill loading={eager ? 'eager' : 'lazy'} sizes={sizes} className="object-cover" onError={() => setFailed(true)} /> : <div className="flex h-full items-center justify-center text-[#846c5c] dark:text-[#AD9D92]"><Icon name="photo" className="h-9 w-9" /></div>}</div>
 }
 /** `0:14`, `12:05`, or `1:02:03` for long clips. */
 function formatDuration(total: number) {
@@ -83,7 +88,7 @@ export function VideoThumb({ media, className = '', compact = false }: { media?:
     setPlaying(false)
   }
   const pad = compact ? 'bottom-1 right-1 px-1 text-[9px]' : 'bottom-2 right-2 px-2 py-0.5 text-xs'
-  return <div className={`relative overflow-hidden bg-[#e9ede3] ${className}`} onPointerEnter={enter} onPointerLeave={leave}>
+  return <div className={`relative overflow-hidden bg-[#e9ede3] dark:bg-[#36322F] ${className}`} onPointerEnter={enter} onPointerLeave={leave}>
     {url && !failed && <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {cover && <img src={cover} alt="" loading="lazy" draggable={false} onError={() => setCoverFailed(true)} className="absolute inset-0 h-full w-full object-cover" />}
@@ -91,14 +96,14 @@ export function VideoThumb({ media, className = '', compact = false }: { media?:
         onLoadedMetadata={e => { const d = e.currentTarget.duration; if (Number.isFinite(d)) setDuration(d) }}
         onLoadedData={() => setReady(true)} onError={() => setFailed(true)}
         className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ${cover && !playing ? 'opacity-0' : ready ? 'opacity-100' : 'opacity-0'}`} />
-      {!ready && !cover && <div aria-hidden="true" className="absolute inset-0 animate-pulse bg-gradient-to-br from-[#e1e7d9] via-[#eef1e9] to-[#e1e7d9]" />}
+      {!ready && !cover && <div aria-hidden="true" className="absolute inset-0 animate-pulse bg-gradient-to-br from-[#e1e7d9] dark:from-[#3D3935] via-[#eef1e9] dark:via-[#322E2B] to-[#e1e7d9] dark:to-[#3D3935]" />}
     </>}
     <span aria-hidden="true" className={`absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition-opacity duration-200 ${compact ? 'h-7 w-7' : 'h-12 w-12'} ${playing ? 'opacity-0' : 'opacity-100'}`}><Icon name="play" className={compact ? 'h-3.5 w-3.5' : 'h-5 w-5'} /></span>
     {duration !== null && !failed && <span className={`absolute rounded-full bg-black/55 font-medium tabular-nums text-white backdrop-blur-sm ${pad}`}>{formatDuration(duration)}</span>}
   </div>
 }
 export function Avatar({ person, small = false, tiny = false }: { person?: Person | null; small?: boolean; tiny?: boolean }) {
-  return <div className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#f4ddd0] font-semibold text-[#805240] ${tiny ? 'h-6 w-6 text-[10px]' : small ? 'h-8 w-8 text-xs' : 'h-10 w-10 text-sm'}`}>{person?.avatar?.url ? <Photo media={person.avatar} className="h-full w-full" /> : (person?.name || 'Your circle').split(' ').map(n => n[0]).slice(0, 2).join('')}</div>
+  return <div className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#f4ddd0] dark:bg-[#483226] font-semibold text-[#805240] dark:text-[#C9ADA2] ${tiny ? 'h-6 w-6 text-[10px]' : small ? 'h-8 w-8 text-xs' : 'h-10 w-10 text-sm'}`}>{person?.avatar?.url ? <Photo media={person.avatar} className="h-full w-full" /> : (person?.name || 'Your circle').split(' ').map(n => n[0]).slice(0, 2).join('')}</div>
 }
 export function Modal({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -118,7 +123,7 @@ export function Modal({ title, children, close }: { title: string; children: Rea
     document.addEventListener('keydown', key)
     return () => { document.removeEventListener('keydown', key); previous?.focus() }
   }, [close])
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#242321]/40 p-4 backdrop-blur-sm" onMouseDown={e => { if (e.target === e.currentTarget) close() }}><div ref={ref} role="dialog" aria-modal="true" aria-labelledby="dialog-title" className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-7 shadow-xl"><div className="mb-6 flex items-center justify-between"><h2 id="dialog-title" className="font-heading text-2xl font-bold">{title}</h2><button aria-label="Close dialog" className="flex h-11 w-11 items-center justify-center rounded-full bg-stone-100" onClick={close}><Icon name="close" /></button></div>{children}</div></div>
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#242321]/40 p-4 backdrop-blur-sm" onMouseDown={e => { if (e.target === e.currentTarget) close() }}><div ref={ref} role="dialog" aria-modal="true" aria-labelledby="dialog-title" className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white dark:bg-[#221F1D] p-7 shadow-xl"><div className="mb-6 flex items-center justify-between"><h2 id="dialog-title" className="font-heading text-2xl font-bold">{title}</h2><button aria-label="Close dialog" className="flex h-11 w-11 items-center justify-center rounded-full bg-stone-100 dark:bg-[#2E2A27]" onClick={close}><Icon name="close" /></button></div>{children}</div></div>
 }
 /** Full-screen viewer: dark overlay, whole photo visible (object-contain), × / backdrop / Esc to close, ‹ › / arrow keys / swipe to move between items. */
 export function Lightbox({ memory, close, onDelete, deleting = false, position, onPrev, onNext, preload = [] }: { memory: Memory; close: () => void; onDelete?: () => void; deleting?: boolean; position?: { index: number; total: number }; onPrev?: () => void; onNext?: () => void; preload?: string[] }) {
@@ -196,4 +201,4 @@ export function Lightbox({ memory, close, onDelete, deleting = false, position, 
   </div>
 }
 export const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#df705a] px-5 text-sm font-semibold text-[#231d19] transition hover:bg-[#d96049] focus-visible:ring-2'
-export const input = 'min-h-11 w-full rounded-xl border border-[#e5e3de] bg-white px-3 py-2.5 text-sm focus:border-[#d7715e]'
+export const input = 'min-h-11 w-full rounded-xl border border-[#e5e3de] dark:border-[#2E2A27] bg-white dark:bg-[#181615] px-3 py-2.5 text-sm dark:text-[#F5F2EE] dark:placeholder:text-[#78716C] focus:border-[#d7715e]'

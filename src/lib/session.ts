@@ -1,4 +1,5 @@
 import 'server-only'
+import { cookies } from 'next/headers'
 import { adminClient } from './supabase/admin'
 import { authClient } from './supabase/server'
 
@@ -43,4 +44,25 @@ export async function getMember(): Promise<ProfileRow | null> {
 export async function getAdmin(): Promise<ProfileRow | null> {
   const profile = await getMember()
   return profile?.role === 'admin' ? profile : null
+}
+
+/**
+ * Same as getMember(), but remembers a successful check for 60 seconds per session cookie. Only for the media route, where one page
+ * view fires dozens of image requests at once and each would otherwise pay a Supabase Auth call plus a profile query. Every other route
+ * keeps the strict per-request check. The cost: a member removed or declined stays able to load media for up to a minute.
+ */
+const MEMBER_TTL_MS = 60_000
+const memberCache = new Map<string, { at: number; member: ProfileRow }>()
+export async function getMemberCached(): Promise<ProfileRow | null> {
+  const store = await cookies()
+  const key = store.getAll().filter(c => c.name.startsWith('sb-')).map(c => `${c.name}=${c.value}`).join(';')
+  if (!key) return null
+  const hit = memberCache.get(key)
+  if (hit && Date.now() - hit.at < MEMBER_TTL_MS) return hit.member
+  const member = await getMember()
+  if (member) {
+    if (memberCache.size >= 200) memberCache.delete(memberCache.keys().next().value!)
+    memberCache.set(key, { at: Date.now(), member })
+  } else memberCache.delete(key)
+  return member
 }

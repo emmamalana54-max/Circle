@@ -19,7 +19,7 @@ export default function PasswordInput({ className = '', wrapperClassName = '', .
         aria-label={visible ? 'Hide password' : 'Show password'}
         aria-pressed={visible}
         title={visible ? 'Hide password' : 'Show password'}
-        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-[#727b69] transition hover:text-[#30362f]"
+        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-[#727b69] dark:text-[#A8A29E] transition hover:text-[#30362f] dark:hover:text-[#F5F2EE]"
       >
         <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
           {visible ? (
