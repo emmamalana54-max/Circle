@@ -1,8 +1,13 @@
 // Browser (Web Notifications API) helper for Circle. Client only: every function is safe to call during SSR and never throws.
 //
 // - Permission is only ever requested from `requestNotificationPermission()`, which must be called from a click/tap handler.
-// - `notify()` shows a native notification with a unique `tag`, and focuses + navigates when it is clicked.
+// - Real phone notifications (closed app, lock screen, top-of-screen banners) come from Web Push: see `push-client.ts`, `public/sw.js`
+//   and the server in `lib/push.ts`. `notify()` below is the in-page path for when the app is open: it shows through the
+//   service worker (the only way Android Chrome / iOS accept it) and, if this device already receives push, only records the alert in
+//   the bell's list so the same alert is not shown twice.
 // - `claimOnce()` remembers (in localStorage) which alerts already fired, so refreshes and extra tabs don't repeat them.
+
+import { pushActiveHere, readyRegistration } from './push-client'
 
 export type NotifyTarget = 'calendar' | 'chat'
 /** Hash used by the app's router for each target (the group chat view lives at #group-chat). */
@@ -140,16 +145,40 @@ export type NotifyOptions = {
   target: NotifyTarget
 }
 
+export const NOTIFICATION_ICON = '/icons/icon-192.png'
+/** Android status-bar icon: a white silhouette on transparent. */
+export const NOTIFICATION_BADGE = '/icons/badge-96.png'
+
+/** Shows one notification through the service worker (works on Android Chrome and iOS Home Screen apps), else the page API (desktop). */
+async function showLocal(title: string, body: string, tag: string, target: NotifyTarget): Promise<boolean> {
+  // `renotify` and `vibrate` are valid service-worker options that older DOM typings don't list.
+  const options = {
+    body, tag, icon: NOTIFICATION_ICON, badge: NOTIFICATION_BADGE,
+    renotify: true, vibrate: [200, 100, 200], data: { url: `/${TARGET_HASH[target]}`, target },
+  } as NotificationOptions
+  const reg = await readyRegistration(4000)
+  if (reg && typeof reg.showNotification === 'function') { await reg.showNotification(title, options); return true }
+  const n = new Notification(title, options)
+  n.onclick = () => { try { n.close() } catch { /* ignore */ } navigateToTarget(target) }
+  return true
+}
+
 /**
- * Shows a native notification. Returns true if one was shown. Never throws: when the API is missing, permission is not granted,
- * the person switched notifications off, or the browser refuses (e.g. Chrome on Android needs a service worker), it just returns false.
+ * Shows a notification while the app is open. Resolves true if the alert was handled (shown, or left to push). Never throws: when the API
+ * is missing, permission is not granted or the person switched notifications off, it just resolves false.
  */
-export function notify({ userId, title, body, tag, target }: NotifyOptions): boolean {
+export async function notify({ userId, title, body, tag, target }: NotifyOptions): Promise<boolean> {
   if (!notificationsEnabled()) return false
   try {
-    const n = new Notification(title, { body, tag, icon: '/favicon.svg', badge: '/favicon.svg' })
-    n.onclick = () => { try { n.close() } catch { /* ignore */ } navigateToTarget(target) }
+    // This device gets the same alert as a real push from the server (with the same tag), so only record it for the bell list.
+    if (!pushActiveHere()) await showLocal(title, body, tag, target)
     appendLog(userId, { id: tag, title, body, target, at: Date.now() })
     return true
   } catch { return false }
+}
+
+/** Shows a local test notification (used when the server has no push set up yet, to prove the service worker path works). */
+export async function showLocalTest(): Promise<boolean> {
+  if (!notificationsEnabled()) return false
+  try { return await showLocal('Circle test notification', 'If this popped up at the top of your screen, notifications are working.', `circle-test-${Date.now()}`, 'chat') } catch { return false }
 }

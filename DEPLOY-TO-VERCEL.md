@@ -35,6 +35,8 @@ Unzip the project. Inside is a folder called `CircleFriendsWebsite-main`. **Uplo
 | `.env.example` | Hidden file. Safe: it only has placeholders now |
 | `README.md`, `AGENTS.md`, `CLAUDE.md`, `DEPLOY-TO-VERCEL.md` | Docs (optional but harmless) |
 | `.figma/` | Optional. Only Figma Make uses it; the site no longer needs it |
+| `.github/` | Hidden folder. Holds the free 5-minute scheduler for phone reminders (see `PUSH-NOTIFICATIONS.md`) |
+| `PUSH-NOTIFICATIONS.md` | Docs for phone notifications |
 
 ### Do NOT upload these
 
@@ -93,6 +95,8 @@ git push -u origin main
    4. `20260104000000_events.sql`
    5. `20260105000000_group_chat.sql`
    6. `20260106000000_unlimited_memories_feed.sql` (two indexes; only makes the photo feed faster, safe to run any time)
+   7. `20260107000000_password_reset.sql`
+   8. `20260108000000_push_notifications.sql` (phone notifications: device subscriptions and reminder bookkeeping)
 3. Supabase **Storage is not used**: photos, videos and voice notes all live in Google Drive (Step 4), so no bucket is needed.
 4. Get your keys from **Project Settings → API** (URL) and **API Keys**:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
@@ -143,6 +147,8 @@ All photos, videos, chat photos, voice notes and profile pictures are stored in 
    | `GOOGLE_SERVICE_ACCOUNT_JSON` | the base64 text from Step 4 (service-account mode) |
 
    Using OAuth (personal Gmail) instead? Add `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` and `GOOGLE_OAUTH_REFRESH_TOKEN` and skip `GOOGLE_SERVICE_ACCOUNT_JSON`.
+
+   **Phone notifications** (optional but recommended): run `npm run vapid` on your computer and add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` and `CRON_SECRET` from its output. For event reminders also add the `SITE_URL` and `CRON_SECRET` secrets in GitHub. Full steps and phone testing: `PUSH-NOTIFICATIONS.md`.
 
    Optional: `NEXT_PUBLIC_SITE_URL` = `https://your-custom-domain.com` (only if you add a custom domain; the `*.vercel.app` address is detected automatically).
 5. Click **Deploy** and wait ~2 minutes.

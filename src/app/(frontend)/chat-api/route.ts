@@ -1,4 +1,6 @@
+import { after } from 'next/server'
 import { adminClient } from '@/lib/supabase/admin'
+import { pushMentions } from '@/lib/push-mentions'
 import { removeMedia, storeMedia } from '@/lib/media-storage'
 import { getMember } from '@/lib/session'
 import { ALLOWED_CHAT_AUDIO, ALLOWED_CHAT_IMAGE, UUID, mediaUrl, safeExtension, sameOrigin, setupHint } from '@/lib/circle-shared'
@@ -253,6 +255,8 @@ export async function POST(request: Request) {
         if (error.code === '23505') { const again = await existingByClientId(); if (again) return respondWith(again) }
         throw error
       }
+      // Real phone notification for @mentions (runs after the response is sent; a push problem never fails the message).
+      if (mentions.length || everyone) after(() => pushMentions({ messageId: (data as Row).id, authorId: me.id, authorName: me.name, kind: insert.kind, text: body, mentions: insert.mentions, everyone }))
       return respondWith((data as Row).id)
     }
 
@@ -298,6 +302,11 @@ export async function POST(request: Request) {
         text: body, edited_at: new Date().toISOString(), mentions: mentions.filter(id => id !== me.id), mention_everyone: everyone,
       }).eq('id', row.id).eq('author_id', me.id).is('unsent_at', null)
       if (error) throw error
+      // Only people who weren't already mentioned by this message get a push (fixing a typo must not ping everyone again).
+      const before = new Set<string>((row.mentions ?? []) as string[])
+      const fresh = mentions.filter(id => id !== me.id && !before.has(id))
+      const freshEveryone = everyone && !row.mention_everyone
+      if (fresh.length || freshEveryone) after(() => pushMentions({ messageId: row.id, authorId: me.id, authorName: me.name, kind: row.kind, text: body, mentions: fresh, everyone: freshEveryone }))
       return respondWith(row.id)
     }
 

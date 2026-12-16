@@ -48,6 +48,27 @@ const nextConfig: NextConfig = {
   // sharp is a native module (used to resize thumbnails in the media route), so it must not be bundled.
   serverExternalPackages: ['sharp'],
   allowedDevOrigins: [...lanDevOrigins, ...extraDevOrigins],
+  async headers() {
+    return [
+      {
+        // The service worker must never be served from a stale cache, or a fixed worker would take days to reach phones.
+        // Service-Worker-Allowed lets it control the whole site even if it were ever moved into a sub-path.
+        source: '/sw.js',
+        headers: [
+          { key: 'Content-Type', value: 'application/javascript; charset=utf-8' },
+          { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+          { key: 'Service-Worker-Allowed', value: '/' },
+        ],
+      },
+      {
+        source: '/manifest.webmanifest',
+        headers: [
+          { key: 'Content-Type', value: 'application/manifest+json; charset=utf-8' },
+          { key: 'Cache-Control', value: 'public, max-age=3600' },
+        ],
+      },
+    ]
+  },
   // Prerender source maps add ~100 MB per static build worker
   enablePrerenderSourceMaps: false,
   experimental: {

@@ -1,5 +1,5 @@
 import React from "react"
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import Script from "next/script"
 import { DM_Sans, Manrope } from "next/font/google"
 import { BodyCustomCode, renderHeadCustomCode } from "@/lib/make-custom-code"
@@ -8,6 +8,7 @@ import {
   sanitizeHtmlAttribute,
 } from "@/lib/make-site-settings"
 import { themeInitScript } from "@/lib/theme"
+import { ServiceWorkerRegister } from "./_notifications/service-worker-register"
 import "./styles.css"
 
 const dmSans = DM_Sans({ subsets: ["latin"], display: "swap", variable: "--font-dm-sans" })
@@ -24,12 +25,28 @@ const googleAnalyticsId = sanitizeHtmlAttribute(
   makeSiteSettings.analytics?.googleAnalyticsId,
 )
 
+// Browser chrome colour (address bar / status bar) on phones, matching the light and dark page backgrounds.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#181615" },
+  ],
+}
+
 export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
   ),
   title,
   description,
+  // Web App Manifest: lets phones install Circle to the Home Screen. On iPhone/iPad this is REQUIRED for notifications (iOS 16.4+).
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Circle", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
+  // Older iOS (16.4-17) only recognises Apple's own tag for "open as an app from the Home Screen".
+  other: { "apple-mobile-web-app-capable": "yes" },
   robots:
     makeSiteSettings.robots?.index === false
       ? { follow: false, index: false }
@@ -104,6 +121,8 @@ gtag('config', ${JSON.stringify(googleAnalyticsId)});
           </>
         )}
         <BodyCustomCode html={customScripts?.bodyEnd} />
+        {/* Registers the service worker that shows push notifications (see public/sw.js). */}
+        <ServiceWorkerRegister />
       </body>
     </html>
   )
