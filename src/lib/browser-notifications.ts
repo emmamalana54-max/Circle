@@ -7,7 +7,7 @@
 //   the bell's list so the same alert is not shown twice.
 // - `claimOnce()` remembers (in localStorage) which alerts already fired, so refreshes and extra tabs don't repeat them.
 
-import { pushActiveHere, readyRegistration } from './push-client'
+import { getPlatform, pushActiveHere, readyRegistration } from './push-client'
 
 export type NotifyTarget = 'calendar' | 'chat'
 /** Hash used by the app's router for each target (the group chat view lives at #group-chat). */
@@ -170,8 +170,13 @@ async function showLocal(title: string, body: string, tag: string, target: Notif
 export async function notify({ userId, title, body, tag, target }: NotifyOptions): Promise<boolean> {
   if (!notificationsEnabled()) return false
   try {
-    // This device gets the same alert as a real push from the server (with the same tag), so only record it for the bell list.
-    if (!pushActiveHere()) await showLocal(title, body, tag, target)
+    // A device that receives real push gets the same alert from the server (same tag), so normally we only record it for the bell list.
+    // BUT the service worker deliberately skips a push while the app is open on screen (Android/desktop), expecting this page to show it.
+    // So when the page is visible we must show it ourselves, otherwise nothing ever appears while Circle is open. The shared tag means a
+    // push that does slip through replaces this one instead of duplicating it. iPhone's worker always shows the push, so skip it there.
+    const pageVisible = typeof document !== 'undefined' && document.visibilityState === 'visible'
+    const pushWillShowIt = pushActiveHere() && !(pageVisible && !getPlatform().ios)
+    if (!pushWillShowIt) await showLocal(title, body, tag, target)
     appendLog(userId, { id: tag, title, body, target, at: Date.now() })
     return true
   } catch { return false }
