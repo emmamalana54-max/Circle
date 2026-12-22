@@ -45,8 +45,6 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
-  // sharp is a native module (used to resize thumbnails in the media route), so it must not be bundled.
-  serverExternalPackages: ['sharp'],
   allowedDevOrigins: [...lanDevOrigins, ...extraDevOrigins],
   async headers() {
     return [

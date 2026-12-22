@@ -24,3 +24,8 @@ logs/
 
 # keep the template
 !.env.example
+
+# Cloudflare build output
+.open-next/
+.wrangler/
+.dev.vars
