@@ -33,7 +33,7 @@ export function NotificationPanel({ rows, recent, onOpen, onClear, onClose, foot
   }, [onClose])
 
   return (
-    <div ref={ref} role="dialog" aria-label="Notifications" className="absolute right-0 top-14 z-40 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-[#e2e6d9] dark:border-[#2E2A27] bg-white dark:bg-[#221F1D] p-3 shadow-xl">
+    <div ref={ref} role="dialog" aria-label="Notifications" className="fixed inset-x-4 top-24 z-40 max-h-[calc(100dvh-7rem)] overflow-y-auto sm:absolute sm:inset-x-auto sm:right-0 sm:top-14 sm:w-[22rem] rounded-2xl border border-[#e2e6d9] dark:border-[#2E2A27] bg-white dark:bg-[#221F1D] p-3 shadow-xl">
       <div className="mb-2 flex items-center justify-between px-2"><h2 className="font-heading text-sm font-bold">Notifications</h2>{recent.length > 0 && <button type="button" onClick={onClear} className="min-h-8 text-xs text-[#727b69] dark:text-[#A8A29E] underline">Clear</button>}</div>
       {rows.length > 0 && <ul className="mb-2 space-y-1">{rows.map(r => <li key={r.id}><button type="button" onClick={r.onClick} className={`min-h-11 w-full rounded-xl px-3 text-left text-sm font-medium ${r.tone === 'mention' ? 'bg-[#fdf3d8] dark:bg-[#463A1A] text-[#6b4a05] dark:text-[#F9F0DE]' : 'bg-[#f5f7f0] dark:bg-[#2C2926] text-[#3f4a37] dark:text-[#E2E0DE]'}`}>{r.text}</button></li>)}</ul>}
       {recent.length > 0

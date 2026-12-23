@@ -1,7 +1,7 @@
 import { adminClient } from '@/lib/supabase/admin'
 import { getMember } from '@/lib/session'
 import { sameOrigin, setupHint } from '@/lib/circle-shared'
-import { pushConfigured, sendToSubscriptions, vapidPublicKey, type SubscriptionRow } from '@/lib/push'
+import { pushConfigured, sendToSubscriptions, vapidError, vapidPublicKey, type SubscriptionRow } from '@/lib/push'
 import { safeZone } from '@/lib/push-reminders'
 
 /**
@@ -86,6 +86,7 @@ export async function POST(request: Request) {
         title: 'Circle test notification', body: 'If this popped up at the top of your screen, notifications are working.',
         tag: `circle-test-${now}`, url: '/', kind: 'test',
       })
+      if (vapidError) return fail(`The notification keys on the server are invalid: ${vapidError}`, 500)
       if (!result.sent) return fail('The push service didn’t accept the test. Turn notifications off and on again, then retry.', 502)
       return Response.json({ ok: true, sent: result.sent })
     }

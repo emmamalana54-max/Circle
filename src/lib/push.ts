@@ -21,23 +21,34 @@ export type PushPayload = {
 
 export type SubscriptionRow = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string; tz: string }
 
-export const vapidPublicKey = () => (process.env.VAPID_PUBLIC_KEY ?? process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '').trim()
-const vapidPrivateKey = () => (process.env.VAPID_PRIVATE_KEY ?? '').trim()
+// Values pasted into a dashboard often carry quotes or stray spaces.
+const clean = (value: string | undefined) => (value ?? '').trim().replace(/^["']+|["']+$/g, '').trim()
+export const vapidPublicKey = () => clean(process.env.VAPID_PUBLIC_KEY ?? process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY)
+const vapidPrivateKey = () => clean(process.env.VAPID_PRIVATE_KEY)
 const vapidSubject = () => {
-  const explicit = (process.env.VAPID_SUBJECT ?? '').trim()
-  if (explicit) return explicit
-  const site = process.env.NEXT_PUBLIC_SITE_URL ?? ''
   // Apple's push service rejects a subject that is not a real mailto: or https URL.
-  return site.startsWith('https://') ? site : 'mailto:admin@example.com'
+  for (const value of [clean(process.env.VAPID_SUBJECT), clean(process.env.NEXT_PUBLIC_SITE_URL)]) {
+    if (value.startsWith('https://') || value.startsWith('mailto:')) return value
+    if (/^[^\s@/]+@[^\s@/]+$/.test(value)) return `mailto:${value}`
+  }
+  return 'mailto:admin@example.com'
 }
 
 export const pushConfigured = () => !!vapidPublicKey() && !!vapidPrivateKey()
 
 let vapidReady = false
+/** Why the VAPID keys were rejected, if they were. */
+export let vapidError = ''
 function ensureVapid() {
   if (vapidReady) return true
   if (!pushConfigured()) return false
-  setVapidDetails(vapidSubject(), vapidPublicKey(), vapidPrivateKey())
+  try {
+    setVapidDetails(vapidSubject(), vapidPublicKey(), vapidPrivateKey())
+  } catch (error) {
+    vapidError = String((error as Error)?.message ?? error)
+    console.error('[push] VAPID settings were rejected:', vapidError)
+    return false
+  }
   vapidReady = true
   return true
 }
