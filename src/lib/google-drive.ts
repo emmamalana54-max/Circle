@@ -1,6 +1,5 @@
 import 'server-only'
-import { Readable } from 'node:stream'
-import { auth, drive as createDrive, type drive_v3 } from '@googleapis/drive'
+import { auth } from '@googleapis/drive'
 
 /**
  * Server-only Google Drive storage for photos, videos and chat media.
@@ -63,33 +62,39 @@ export const driveFolderId = () => required('GOOGLE_DRIVE_FOLDER_ID', process.en
 /** OAuth mode is chosen as soon as any GOOGLE_OAUTH_* variable is set, so a half-filled config fails loudly instead of silently falling back. */
 const usesOAuth = () => !!(process.env.GOOGLE_OAUTH_CLIENT_ID || process.env.GOOGLE_OAUTH_CLIENT_SECRET || process.env.GOOGLE_OAUTH_REFRESH_TOKEN)
 
-function authClient() {
+// Drive is called with plain fetch: it behaves the same on Node and on Cloudflare Workers.
+let cached: { token: string; expires: number } | undefined
+
+async function accessToken(): Promise<string> {
+  if (cached && Date.now() < cached.expires) return cached.token
+  let token: string | null | undefined
   if (usesOAuth()) {
-    const oauth = new auth.OAuth2(
-      required('GOOGLE_OAUTH_CLIENT_ID', process.env.GOOGLE_OAUTH_CLIENT_ID),
-      required('GOOGLE_OAUTH_CLIENT_SECRET', process.env.GOOGLE_OAUTH_CLIENT_SECRET),
-    )
-    oauth.setCredentials({ refresh_token: required('GOOGLE_OAUTH_REFRESH_TOKEN', process.env.GOOGLE_OAUTH_REFRESH_TOKEN) })
-    return oauth
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        client_id: required('GOOGLE_OAUTH_CLIENT_ID', process.env.GOOGLE_OAUTH_CLIENT_ID),
+        client_secret: required('GOOGLE_OAUTH_CLIENT_SECRET', process.env.GOOGLE_OAUTH_CLIENT_SECRET),
+        refresh_token: required('GOOGLE_OAUTH_REFRESH_TOKEN', process.env.GOOGLE_OAUTH_REFRESH_TOKEN),
+      }),
+    })
+    if (!res.ok) throw await failure('Google sign-in failed', res)
+    token = ((await res.json()) as { access_token?: string }).access_token
+  } else {
+    token = await new auth.GoogleAuth({ credentials: credentials(), scopes: SCOPES }).getAccessToken()
   }
-  return new auth.GoogleAuth({ credentials: credentials(), scopes: SCOPES })
-}
-
-let authInstance: ReturnType<typeof authClient> | undefined
-const getAuth = () => (authInstance ??= authClient())
-
-let client: drive_v3.Drive | undefined
-function drive() {
-  client ??= createDrive({ version: 'v3', auth: getAuth() })
-  return client
-}
-
-/** A short-lived OAuth access token, for the few calls the googleapis client can't make for us (resumable uploads). */
-async function accessToken() {
-  const result = await (getAuth() as unknown as { getAccessToken(): Promise<string | null | undefined | { token?: string | null }> }).getAccessToken()
-  const token = typeof result === 'string' ? result : result?.token
   if (!token) throw new Error('Could not get a Google access token.')
+  cached = { token, expires: Date.now() + 45 * 60_000 } // Google tokens last an hour
   return token
+}
+
+const FILES_URL = 'https://www.googleapis.com/drive/v3/files/'
+
+async function driveFetch(id: string, query: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers)
+  headers.set('Authorization', `Bearer ${await accessToken()}`)
+  return fetch(`${FILES_URL}${id}?supportsAllDrives=true${query}`, { ...init, headers })
 }
 
 const statusOf = (error: unknown) => {
@@ -125,14 +130,10 @@ export function driveHint(error: unknown): string | null {
 
 /** Upload a file into the configured folder. Returns the Drive file ID, which is what gets stored in the database. */
 export async function driveUpload(input: { data: Buffer; mimeType: string; name: string; appProperties?: Record<string, string> }): Promise<string> {
-  const { data } = await drive().files.create({
-    requestBody: { name: input.name, parents: [driveFolderId()], mimeType: input.mimeType, appProperties: input.appProperties },
-    media: { mimeType: input.mimeType, body: Readable.from(input.data) },
-    fields: 'id',
-    supportsAllDrives: true,
-  })
-  if (!data.id) throw new Error('Google Drive did not return a file ID.')
-  return data.id
+  const session = await driveStartResumable({ name: input.name, mimeType: input.mimeType, size: input.data.length, appProperties: input.appProperties })
+  const result = await driveSendChunk(session, input.data, 0, input.data.length)
+  if (!result.done) throw new Error('Google Drive did not finish the upload.')
+  return result.id
 }
 
 // Video seeking fires many Range requests for one file; remember its metadata briefly instead of asking Drive every time.
@@ -147,14 +148,13 @@ export async function driveStat(id: string): Promise<DriveFileMeta | null> {
   if (hit && Date.now() - hit.at < META_TTL_MS) return hit.meta
 
   let meta: DriveFileMeta | null = null
-  try {
-    const { data } = await drive().files.get({ fileId: id, fields: 'id,name,mimeType,size,parents,trashed,appProperties', supportsAllDrives: true })
+  const res = await driveFetch(id, '&fields=id,name,mimeType,size,parents,trashed,appProperties')
+  if (res.ok) {
+    const data = (await res.json()) as { id: string; name?: string; mimeType?: string; size?: string; parents?: string[]; trashed?: boolean; appProperties?: Record<string, string> }
     if (!data.trashed && data.parents?.includes(driveFolderId())) {
-      meta = { id: data.id!, name: data.name ?? id, mimeType: data.mimeType ?? 'application/octet-stream', size: Number(data.size ?? 0), appProperties: (data.appProperties as Record<string, string> | null | undefined) ?? undefined }
+      meta = { id: data.id, name: data.name ?? id, mimeType: data.mimeType ?? 'application/octet-stream', size: Number(data.size ?? 0), appProperties: data.appProperties }
     }
-  } catch (error) {
-    if (statusOf(error) !== 404) throw error
-  }
+  } else if (res.status !== 404) throw await failure('Drive could not read the file details', res)
   if (metaCache.size >= META_MAX) metaCache.delete(metaCache.keys().next().value!)
   metaCache.set(id, { at: Date.now(), meta })
   return meta
@@ -180,21 +180,17 @@ export function parseRange(header: string | null, size: number): { start: number
 
 /** Streams the file (optionally a byte range) so large videos never sit in memory and the browser can seek. */
 export async function driveOpen(meta: DriveFileMeta, range: { start: number; end: number } | null, signal?: AbortSignal) {
-  const res = await drive().files.get(
-    { fileId: meta.id, alt: 'media', supportsAllDrives: true },
-    { responseType: 'stream', headers: range ? { Range: `bytes=${range.start}-${range.end}` } : undefined, signal },
-  )
-  const stream = res.data as unknown as Readable
-  return { stream, partial: res.status === 206 }
+  const res = await driveFetch(meta.id, '&alt=media', { headers: range ? { Range: `bytes=${range.start}-${range.end}` } : undefined, signal })
+  if (!res.ok || !res.body) throw await failure('Drive could not send the file', res)
+  return { stream: res.body, partial: res.status === 206 }
 }
 
 /** Permanently delete a file. A file that is already gone counts as success. */
 export async function driveDelete(id: string) {
   if (!DRIVE_ID.test(id)) return
   try {
-    await drive().files.delete({ fileId: id, supportsAllDrives: true })
-  } catch (error) {
-    if (statusOf(error) !== 404) throw error
+    const res = await driveFetch(id, '', { method: 'DELETE' })
+    if (!res.ok && res.status !== 404) throw await failure('Drive could not delete the file', res)
   } finally {
     metaCache.delete(id)
   }

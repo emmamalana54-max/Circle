@@ -1,5 +1,4 @@
 import 'server-only'
-import { Readable } from 'node:stream'
 import { DRIVE_ID, DriveStorageError, driveDelete, driveHint, driveOpen, driveStat, driveUpload, parseRange } from './google-drive'
 
 /**
@@ -59,5 +58,5 @@ export async function serveMedia(ref: string, request: Request): Promise<Respons
     headers.set('Content-Length', String(range.end - range.start + 1))
   } else if (meta.size) headers.set('Content-Length', String(meta.size))
 
-  return new Response(Readable.toWeb(stream) as ReadableStream, { status: range && partial ? 206 : 200, headers })
+  return new Response(stream, { status: range && partial ? 206 : 200, headers })
 }
