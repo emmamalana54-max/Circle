@@ -1,5 +1,5 @@
 import 'server-only'
-import { DRIVE_ID, DriveStorageError, driveDelete, driveHint, driveOpen, driveStat, driveUpload, parseRange } from './google-drive'
+import { DRIVE_ID, DriveStorageError, driveDelete, driveHint, driveOpen, driveStat, driveThumbnail, driveUpload, parseRange } from './google-drive'
 
 /**
  * One place for every route to store, serve and delete member media. Everything lives in Google Drive; the value saved in
@@ -41,6 +41,20 @@ export async function serveMedia(ref: string, request: Request): Promise<Respons
   if (!DRIVE_ID.test(ref)) return new Response('Not found', { status: 404 })
   const meta = await driveStat(ref)
   if (!meta || !SAFE_SERVED_TYPE.test(meta.mimeType)) return new Response('Not found', { status: 404 })
+
+  // Grids ask for `?w=<pixels>`: send Drive's small copy instead of the multi-megabyte original.
+  const asked = Number(new URL(request.url).searchParams.get('w'))
+  if (!download && asked > 0 && meta.mimeType !== 'image/gif' && !meta.mimeType.startsWith('audio/')) {
+    const width = [128, 256, 384, 640, 828, 1080, 1600].find(step => step >= asked) ?? 1600
+    const thumb = await driveThumbnail(meta, width, request.signal)
+    if (thumb) {
+      return new Response(thumb.body, {
+        headers: { 'Content-Type': thumb.headers.get('content-type')!, 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' },
+      })
+    }
+    // A video has no still yet: say so, and the browser draws the first frame itself.
+    if (meta.mimeType.startsWith('video/')) return new Response(null, { status: 404 })
+  }
 
   const range = parseRange(request.headers.get('range'), meta.size)
   if (range === 'unsatisfiable') return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${meta.size}` } })

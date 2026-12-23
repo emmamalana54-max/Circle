@@ -25,7 +25,7 @@ export class DriveConfigError extends Error {}
 /** Thrown when an upload fails; the message is safe to show to the user (setupHint passes it through). */
 export class DriveStorageError extends Error {}
 
-export type DriveFileMeta = { id: string; name: string; mimeType: string; size: number; appProperties?: Record<string, string> }
+export type DriveFileMeta = { id: string; name: string; mimeType: string; size: number; thumbnail?: string; appProperties?: Record<string, string> }
 
 type Credentials = { client_email: string; private_key: string }
 
@@ -148,11 +148,11 @@ export async function driveStat(id: string): Promise<DriveFileMeta | null> {
   if (hit && Date.now() - hit.at < META_TTL_MS) return hit.meta
 
   let meta: DriveFileMeta | null = null
-  const res = await driveFetch(id, '&fields=id,name,mimeType,size,parents,trashed,appProperties')
+  const res = await driveFetch(id, '&fields=id,name,mimeType,size,parents,trashed,appProperties,thumbnailLink')
   if (res.ok) {
-    const data = (await res.json()) as { id: string; name?: string; mimeType?: string; size?: string; parents?: string[]; trashed?: boolean; appProperties?: Record<string, string> }
+    const data = (await res.json()) as { id: string; name?: string; mimeType?: string; size?: string; parents?: string[]; trashed?: boolean; thumbnailLink?: string; appProperties?: Record<string, string> }
     if (!data.trashed && data.parents?.includes(driveFolderId())) {
-      meta = { id: data.id, name: data.name ?? id, mimeType: data.mimeType ?? 'application/octet-stream', size: Number(data.size ?? 0), appProperties: data.appProperties }
+      meta = { id: data.id, name: data.name ?? id, mimeType: data.mimeType ?? 'application/octet-stream', size: Number(data.size ?? 0), thumbnail: data.thumbnailLink, appProperties: data.appProperties }
     }
   } else if (res.status !== 404) throw await failure('Drive could not read the file details', res)
   if (metaCache.size >= META_MAX) metaCache.delete(metaCache.keys().next().value!)
@@ -183,6 +183,17 @@ export async function driveOpen(meta: DriveFileMeta, range: { start: number; end
   const res = await driveFetch(meta.id, '&alt=media', { headers: range ? { Range: `bytes=${range.start}-${range.end}` } : undefined, signal })
   if (!res.ok || !res.body) throw await failure('Drive could not send the file', res)
   return { stream: res.body, partial: res.status === 206 }
+}
+
+/** Drive's own resized copy of a photo, or a still frame of a video. Null when Drive has none yet. */
+export async function driveThumbnail(meta: DriveFileMeta, width: number, signal?: AbortSignal): Promise<Response | null> {
+  if (!meta.thumbnail) return null
+  const url = meta.thumbnail.replace(/=s\d+$/, `=s${width}`)
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${await accessToken()}` }, signal })
+  if (res.ok && res.headers.get('content-type')?.startsWith('image/')) return res
+  await res.body?.cancel()
+  metaCache.delete(meta.id) // thumbnail links expire, so ask for a fresh one next time
+  return null
 }
 
 /** Permanently delete a file. A file that is already gone counts as success. */

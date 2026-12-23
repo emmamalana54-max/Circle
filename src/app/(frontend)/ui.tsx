@@ -65,18 +65,23 @@ export function VideoThumb({ media, className = '', compact = false }: { media?:
   const ref = useRef<HTMLVideoElement>(null)
   const [ready, setReady] = useState(false), [failed, setFailed] = useState(false), [coverFailed, setCoverFailed] = useState(false)
   const [duration, setDuration] = useState<number | null>(null), [playing, setPlaying] = useState(false)
-  const cover = !coverFailed ? media?.thumbnailUrl || media?.poster : undefined
   const url = media?.url
+  const cover = !coverFailed ? media?.thumbnailUrl || media?.poster || (url?.startsWith('/circle-media/') && !url.includes('?') ? `${url}?w=640` : undefined) : undefined
+  // With a still image to show, the video itself is only downloaded once a mouse hovers it.
+  const [wanted, setWanted] = useState(false)
   // A cached video can finish loading before React attaches its handlers.
   useEffect(() => {
     const v = ref.current
     if (!v) return
     if (v.readyState >= 1 && Number.isFinite(v.duration)) setDuration(v.duration)
     if (v.readyState >= 2) setReady(true)
-  }, [url])
+  }, [url, wanted, coverFailed])
+  useEffect(() => { if (wanted) ref.current?.play().then(() => setPlaying(true)).catch(() => {}) }, [wanted])
   function enter(e: ReactPointerEvent) {
     const v = ref.current
-    if (e.pointerType !== 'mouse' || !v || failed) return
+    if (e.pointerType !== 'mouse' || failed) return
+    setWanted(true)
+    if (!v) return
     v.muted = true
     v.play().then(() => setPlaying(true)).catch(() => {})
   }
@@ -92,18 +97,18 @@ export function VideoThumb({ media, className = '', compact = false }: { media?:
     {url && !failed && <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {cover && <img src={cover} alt="" loading="lazy" draggable={false} onError={() => setCoverFailed(true)} className="absolute inset-0 h-full w-full object-cover" />}
-      <video ref={ref} src={`${url}#t=0.1`} preload="metadata" muted loop playsInline aria-hidden="true" tabIndex={-1}
+      {(!cover || wanted) && <video ref={ref} src={`${url}#t=0.1`} preload="metadata" muted loop playsInline aria-hidden="true" tabIndex={-1}
         onLoadedMetadata={e => { const d = e.currentTarget.duration; if (Number.isFinite(d)) setDuration(d) }}
         onLoadedData={() => setReady(true)} onError={() => setFailed(true)}
-        className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ${cover && !playing ? 'opacity-0' : ready ? 'opacity-100' : 'opacity-0'}`} />
+        className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ${cover && !playing ? 'opacity-0' : ready ? 'opacity-100' : 'opacity-0'}`} />}
       {!ready && !cover && <div aria-hidden="true" className="absolute inset-0 animate-pulse bg-gradient-to-br from-[#e1e7d9] dark:from-[#3D3935] via-[#eef1e9] dark:via-[#322E2B] to-[#e1e7d9] dark:to-[#3D3935]" />}
     </>}
-    <span aria-hidden="true" className={`absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition-opacity duration-200 ${compact ? 'h-7 w-7' : 'h-12 w-12'} ${playing ? 'opacity-0' : 'opacity-100'}`}><Icon name="play" className={compact ? 'h-3.5 w-3.5' : 'h-5 w-5'} /></span>
-    {duration !== null && !failed && <span className={`absolute rounded-full bg-black/55 font-medium tabular-nums text-white backdrop-blur-sm ${pad}`}>{formatDuration(duration)}</span>}
+    <span aria-hidden="true" className={`absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white transition-opacity duration-200 ${compact ? 'h-7 w-7' : 'h-12 w-12'} ${playing ? 'opacity-0' : 'opacity-100'}`}><Icon name="play" className={compact ? 'h-3.5 w-3.5' : 'h-5 w-5'} /></span>
+    {duration !== null && !failed && <span className={`absolute rounded-full bg-black/55 font-medium tabular-nums text-white ${pad}`}>{formatDuration(duration)}</span>}
   </div>
 }
 export function Avatar({ person, small = false, tiny = false }: { person?: Person | null; small?: boolean; tiny?: boolean }) {
-  return <div className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#f4ddd0] dark:bg-[#483226] font-semibold text-[#805240] dark:text-[#C9ADA2] ${tiny ? 'h-6 w-6 text-[10px]' : small ? 'h-8 w-8 text-xs' : 'h-10 w-10 text-sm'}`}>{person?.avatar?.url ? <Photo media={person.avatar} className="h-full w-full" /> : (person?.name || 'Your circle').split(' ').map(n => n[0]).slice(0, 2).join('')}</div>
+  return <div className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#f4ddd0] dark:bg-[#483226] font-semibold text-[#805240] dark:text-[#C9ADA2] ${tiny ? 'h-6 w-6 text-[10px]' : small ? 'h-8 w-8 text-xs' : 'h-10 w-10 text-sm'}`}>{person?.avatar?.url ? <Photo media={person.avatar} sizes="48px" className="h-full w-full" /> : (person?.name || 'Your circle').split(' ').map(n => n[0]).slice(0, 2).join('')}</div>
 }
 export function Modal({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
